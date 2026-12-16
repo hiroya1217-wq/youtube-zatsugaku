@@ -3,6 +3,8 @@
   vis "P"      → loops/<loop>.mp4（自転アニメなど）をループ再生
   vis "T"      → diag/T.png（タイトル図）をゆっくりズーム
   vis "D:name" → diag/name.png をゆっくりズーム
+マスコット：mascot_plan(entry) → (表情, "small"|"big") を渡すと、なべちゃんこを重ねる（lib/mascot.py）。
+card_pos=(x, y) で章カードの文字位置を指定（大きいマスコットと重ならないよう左に寄せる）。card_loop で章カードの背景ループを固定できる。
 """
 import json, os, subprocess, wave, numpy as np
 from . import wrapsub
@@ -28,13 +30,13 @@ Style: Small,Noto Sans CJK JP,26,&H00D0D0D0,&H00FFFFFF,&H00000000,&H64000000,0,0
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
 
-def build(work, loop_for_seg, credit, loop_notes=None, out_mp4=None):
+def build(work, loop_for_seg, credit, loop_notes=None, out_mp4=None, mascot_plan=None, card_pos=None, card_loop=None):
     """work: フォルダ（timeline.json, voice.wav, loops/, diag/ を含む）。loop_for_seg(seg) → ループ名。"""
     loop_notes = loop_notes or {}
     tl = json.load(open(os.path.join(work, "timeline.json"))); TOTAL = tl[-1]["t1"]
     shots = []
     for e in tl:
-        if e["kind"] == "card": src = ("loop", loop_for_seg(e["seg"]))
+        if e["kind"] == "card": src = ("loop", card_loop or loop_for_seg(e["seg"]))
         else:
             v = e["vis"]; src = ("png", "T") if v == "T" else ("loop", loop_for_seg(e["seg"])) if v == "P" else ("png", v[2:])
         if shots and shots[-1]["src"] == src and e["kind"] == "line" and shots[-1]["kind"] == "line": shots[-1]["t1"] = e["t1"]
@@ -57,7 +59,10 @@ def build(work, loop_for_seg, credit, loop_notes=None, out_mp4=None):
     wrapsub.configure(1480, 58)
     ev = [f"Dialogue: 0,{ts(0)},{ts(TOTAL)},Small,,0,0,0,,{credit}"]
     for e in tl:
-        if e["kind"] == "card": ev.append(f"Dialogue: 1,{ts(e['t0'])},{ts(e['t1'])},Card,,0,0,0,,{{\\fad(250,250)}}{e['title']}")
+        if e["kind"] == "card":
+            pos = f"\\an5\\pos({card_pos[0]},{card_pos[1]})\\fs100" if card_pos else ""
+            title = e["title"].replace("　", "\\N", 1) if card_pos else e["title"]
+            ev.append(f"Dialogue: 1,{ts(e['t0'])},{ts(e['t1'])},Card,,0,0,0,,{{\\fad(250,250){pos}}}{title}")
         else:
             pg = wrapsub.pages(e["text"]); tot = sum(len(x) for x in pg); t0 = e["t0"]; span = e["t1"] - 0.05 - e["t0"]
             for x in pg:
@@ -90,7 +95,15 @@ def build(work, loop_for_seg, credit, loop_notes=None, out_mp4=None):
     with wave.open(os.path.join(work, "mix.wav"), "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix * 32767).astype(np.int16).tobytes())
     if out_mp4:
-        run(f'ffmpeg -y -loglevel error -i "{work}/video_noaudio.mp4" -i "{work}/mix.wav" -vf "ass={work}/subs.ass" -map 0:v -map 1:a -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -ar 48000 -af loudnorm=I=-14:TP=-1.5 -shortest -movflags +faststart "{out_mp4}"')
+        from . import mascot
+        plan = []
+        if mascot_plan and mascot.available():
+            for e in tl:
+                r = mascot_plan(e)
+                if r: plan.append((e["t0"], e["t1"], r[0], r[1]))
+        ins, fg = mascot.filter_graph(plan, (1920, 1080), first_input=2, src="[0:v]", dst="[mv]")
+        open(os.path.join(work, "filter.txt"), "w").write(fg + f";\n[mv]ass={work}/subs.ass[v]")
+        run(f'ffmpeg -y -loglevel error -i "{work}/video_noaudio.mp4" -i "{work}/mix.wav" {ins} -filter_complex_script "{work}/filter.txt" -map "[v]" -map 1:a -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -ar 48000 -af loudnorm=I=-14:TP=-1.5 -shortest -movflags +faststart "{out_mp4}"')
     return shots
 
 def chapters(work):
