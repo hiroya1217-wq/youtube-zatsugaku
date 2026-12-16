@@ -29,6 +29,7 @@
 ./production/fetch_assets.sh
 export VOICEVOX_DIR=/path/to/voicevox
 python3 production/2026-12-16_illusion_short/make.py
+python3 production/2026-12-17_influenza_short/make.py
 python3 production/2026-12-17_mercury_short/make.py
 python3 production/2026-12-18_venus/make.py
 python3 production/2026-12-19_burp_short/make.py
