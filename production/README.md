@@ -18,6 +18,7 @@
 | `lib/voicevox.py` | 台本のセリフを VOICEVOX:青山龍星 で合成し、`voice.wav` と `timeline.json` を作る |
 | `lib/longform.py` | 長尺（1920×1080）の組み立て。自転ループ・図解のショット連結、字幕（ASS）、BGM、最終書き出し |
 | `lib/shortform.py` | Shorts（1080×1920）の組み立て。場面ごとの描画関数からフレームを作り、字幕とBGMを付ける |
+| `lib/brand.py` | Shortsの統一テンプレート（上部のシリーズ名の帯、冒頭テロップ、次回予告の帯） |
 | `lib/wrapsub.py` | 日本語字幕の改行（最大2行。長い文は時間で2枚に分ける） |
 | `lib/common.py` | 星空、球体（惑星）の描画、フォントなどの共通部品 |
 | `YYYY-MM-DD_<名前>/` | 動画ごとのセリフ割り（台本から転記）・図解・生成スクリプト |
@@ -27,6 +28,7 @@
 ```bash
 ./production/fetch_assets.sh
 export VOICEVOX_DIR=/path/to/voicevox
+python3 production/2026-12-16_illusion_short/make.py
 python3 production/2026-12-17_mercury_short/make.py
 python3 production/2026-12-18_venus/make.py
 python3 production/2026-12-19_burp_short/make.py
