@@ -9,7 +9,8 @@
   - `voicevox_onnxruntime-linux-x64-1.17.3/`
   - `open_jtalk_dic_utf_8-1.11/`
   - `15.vvm`（青山龍星、style id 13）
-- NASA 3D Resources のテクスチャ（パブリックドメイン）：`production/fetch_assets.sh` で `assets/nasa/` に取得する（コミットしない）
+- NASA 3D Resources のテクスチャ（パブリックドメイン）と Natural Earth の地図データ（パブリックドメイン）：`production/fetch_assets.sh` で `assets/nasa/`・`assets/naturalearth/` に取得する（コミットしない）
+- マスコット立ち絵（任意）：`assets/mascot/mascot_*.png` があれば、対応する動画で合成する
 
 ## 構成
 
@@ -31,6 +32,7 @@ export VOICEVOX_DIR=/path/to/voicevox
 python3 production/2026-12-16_illusion_short/make.py
 python3 production/2026-12-17_influenza_short/make.py
 python3 production/2026-12-17_mercury_short/make.py
+python3 production/2026-12-18_bering_short/make.py
 python3 production/2026-12-18_venus/make.py
 python3 production/2026-12-19_burp_short/make.py
 ```
