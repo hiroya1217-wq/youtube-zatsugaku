@@ -57,9 +57,13 @@ const Telop: React.FC<{s: Span; t: number}> = ({s, t}) => {
 const Subtitle: React.FC<{lines: Line[]; t: number}> = ({lines, t}) => {
   const pg = lines.flatMap((l) => l.pages).find((p) => p.t0 <= t && t < p.t1);
   if (!pg) return null;
+  // 1行が長すぎるときは折り返さずに文字を小さくする（3行にしない）
+  const rows = pg.text.split('\\N');
+  const wide = Math.max(...rows.map((x) => [...x].reduce((a, c) => a + (c.charCodeAt(0) < 256 ? 0.56 : 1), 0)));
+  const size = Math.min(64, Math.floor(950 / Math.max(1, wide)));
   return (
-    <div style={{position: 'absolute', bottom: 1920 - LAYOUT.subBottom, left: 60, right: 60, textAlign: 'center', fontFamily: FONT, fontWeight: 900, fontSize: 64, lineHeight: 1.32, color: '#fff', ...stroke(12)}}>
-      {pg.text.split('\\N').map((x, i) => <div key={i}>{x}</div>)}
+    <div style={{position: 'absolute', bottom: 1920 - LAYOUT.subBottom, left: 40, right: 40, textAlign: 'center', fontFamily: FONT, fontWeight: 900, fontSize: size, lineHeight: 1.32, color: '#fff', whiteSpace: 'nowrap', ...stroke(12)}}>
+      {rows.map((x, i) => <div key={i}>{x}</div>)}
     </div>
   );
 };

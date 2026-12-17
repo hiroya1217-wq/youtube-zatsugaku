@@ -6,7 +6,7 @@
 
 lines: [(vis, 字幕[, 読み上げ[, 行のあとの間（秒）]])]。vis は3D場面側で時間の目印（cue）として使う。
 mascot: 行 → 表情（normal/surprise/think/quiz/joy/trouble）を返す関数
-telops: [(vis, 文字, 行の開始からのずれ秒, 表示秒)]　next_text: 最後の行で出す次回予告の帯
+telops: [(vis, 文字, 行の開始からのずれ秒, 表示秒[, 文字の大きさ])]　字幕の「|」は改行位置の指定　next_text: 最後の行で出す次回予告の帯
 """
 import os, json, shutil, subprocess
 from PIL import Image
@@ -34,6 +34,8 @@ def prepare_public(textures=()):
             im = Image.open(os.path.join(NASA, TEXTURES[k])).convert("RGB"); im.thumbnail((2048, 1024), Image.LANCZOS); im.save(dst, quality=90)
 
 def timeline(work, lines, speed=1.0, gap=0.3, tail=0.9):
+    # 字幕の「|」は改行の指定。読み上げからは外す
+    lines = [(l[0], l[1], (l[2] if len(l) > 2 and l[2] else l[1]).replace("|", ""), *(l[3:] if len(l) > 3 else ())) for l in lines]
     tl = synth([("main", "", lines)], work, cards=False, gap=gap, seggap=tail, speed=speed)
     make_mix(work, tl); return tl
 
@@ -41,12 +43,15 @@ def props(work, tl, scene, series, credit, mascot=None, telops=(), next_text=Non
     wrapsub.configure(940, 64)
     L = []
     for e in tl:
-        pg = wrapsub.pages(e["text"]); tot = sum(len(x) for x in pg); t0 = e["t0"]; span = e["t1"] - 0.05 - e["t0"]; pages = []
+        if "|" in e["text"]:  # 改行を手で指定した行：2行ずつ1ページ
+            parts = e["text"].split("|"); pg = ["\\N".join(parts[i:i + 2]) for i in range(0, len(parts), 2)]
+        else: pg = wrapsub.pages(e["text"])
+        tot = sum(len(x) for x in pg); t0 = e["t0"]; span = e["t1"] - 0.05 - e["t0"]; pages = []
         for x in pg: t1 = t0 + span * len(x) / tot; pages.append(dict(t0=t0, t1=t1, text=x)); t0 = t1
-        L.append(dict(vis=e["vis"], text=e["text"], t0=e["t0"], t1=e["t1"], pages=pages))
+        L.append(dict(vis=e["vis"], text=e["text"].replace("|", ""), t0=e["t0"], t1=e["t1"], pages=pages))
     first = {e["vis"]: e for e in reversed(tl)}
     M = [dict(t0=e["t0"], t1=e["t1"], expr=(mascot(e) if mascot else "normal")) for e in tl]
-    T = [dict(t0=first[v]["t0"] + a, t1=first[v]["t0"] + a + d, text=s) for v, s, a, d in telops]
+    T = [dict(t0=first[x[0]]["t0"] + x[2], t1=first[x[0]]["t0"] + x[2] + x[3], text=x[1], **({"size": x[4]} if len(x) > 4 else {})) for x in telops]
     N = [dict(t0=first[v]["t0"], t1=first[v]["t1"], text=s) for v, s in notes]
     p = dict(scene=scene, duration=tl[-1]["t1"], series=series, credit=credit, lines=L, mascot=M, telops=T, notes=N)
     if next_text: p["next"] = dict(t0=tl[-1]["t0"], t1=tl[-1]["t1"], text=next_text)
@@ -60,7 +65,19 @@ def stills(work, times):
     """確認用：指定秒の静止画を work/stills/ に書き出す（動画全体は書き出さない）"""
     node(f"{work}/props.json", f"{work}/stills", "--stills", ",".join(str(t) for t in times))
 
+def loudnorm_filter(wav, I=-14.0, TP=-1.5, LRA=11.0):
+    """2パスの loudnorm。1回目で測って、2回目に測定値を渡す（短い動画でも -14 LUFS に近づく）"""
+    pre = "acompressor=threshold=-20dB:ratio=3:attack=5:release=120:makeup=2,alimiter=limit=0.7:level=false"  # ピークを抑えてから上げる
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", wav, "-af", f"{pre},loudnorm=I={I}:TP={TP}:LRA={LRA}:print_format=json", "-f", "null", "-"], capture_output=True, text=True)
+    m = json.loads(r.stderr[r.stderr.rindex("{"):r.stderr.rindex("}") + 1])
+    return (f"{pre},loudnorm=I={I}:TP={TP}:LRA={LRA}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+            f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
+
+def mux(work, out_mp4):
+    af = loudnorm_filter(f"{work}/mix.wav")
+    subprocess.run(f'ffmpeg -y -loglevel error -i "{work}/video_noaudio.mp4" -i "{work}/mix.wav" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 160k -ar 48000 -af "{af}" -shortest -movflags +faststart "{out_mp4}"', shell=True, check=True)
+    return out_mp4
+
 def render(work, out_mp4):
     node(f"{work}/props.json", f"{work}/video_noaudio.mp4")
-    subprocess.run(f'ffmpeg -y -loglevel error -i "{work}/video_noaudio.mp4" -i "{work}/mix.wav" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 160k -ar 48000 -af loudnorm=I=-14:TP=-1.5 -shortest -movflags +faststart "{out_mp4}"', shell=True, check=True)
-    return out_mp4
+    return mux(work, out_mp4)
