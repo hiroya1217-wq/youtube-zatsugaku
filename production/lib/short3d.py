@@ -1,0 +1,66 @@
+"""3D場面Shorts（Remotion＋Three.js）の組み立て。1080x1920, 30fps。
+流れ: VOICEVOX でナレーション → BGM・効果音を足す（shortform.make_mix）→ 字幕のページ分け（wrapsub）
+     → props.json を書いて Remotion で無音の動画を書き出す（production/remotion/render.mjs）→ 音声を重ねて音量をそろえる。
+3D場面そのものは production/remotion/src/scenes/ に書き、scenes/index.ts に登録する。
+なべちゃんこは assets/mascot/ の2D PNGをそのまま重ねる（右下に常駐、上下に揺れる）。
+
+lines: [(vis, 字幕[, 読み上げ[, 行のあとの間（秒）]])]。vis は3D場面側で時間の目印（cue）として使う。
+mascot: 行 → 表情（normal/surprise/think/quiz/joy/trouble）を返す関数
+telops: [(vis, 文字, 行の開始からのずれ秒, 表示秒)]　next_text: 最後の行で出す次回予告の帯
+"""
+import os, json, shutil, subprocess
+from PIL import Image
+from . import wrapsub
+from .voicevox import synth
+from .shortform import make_mix
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+REMOTION = os.path.join(ROOT, "production", "remotion")
+NASA = os.environ.get("NASA_TEXTURES", os.path.join(ROOT, "assets", "nasa", "Images and Textures"))
+TEXTURES = {"venus": "Venus/Venus.jpg", "mars": "Mars/Mars.jpg",
+            "jupiter": "Jupiter/Jupiter.jpg", "neptune": "Neptune/Neptune.jpg", "saturn": "Saturn/Saturn.jpg"}
+
+def prepare_public(textures=()):
+    """Remotion の public/ にマスコットと必要なテクスチャ（2048px に縮小）を置く。どちらもリポジトリにはコミットしない。"""
+    pub = os.path.join(REMOTION, "public"); os.makedirs(f"{pub}/mascot", exist_ok=True); os.makedirs(f"{pub}/textures", exist_ok=True)
+    for f in os.listdir(os.path.join(ROOT, "assets", "mascot")):
+        if f.endswith(".png"): shutil.copy(os.path.join(ROOT, "assets", "mascot", f), f"{pub}/mascot/{f}")
+    from . import textures as tx
+    for k in textures:
+        dst = f"{pub}/textures/{k}.jpg"
+        if k in ("earth", "moon"):  # 球に巻く地図は自作（NASA の Earth (B)／Moon は写真で地図ではない）
+            getattr(tx, k)(dst); continue
+        if not os.path.exists(dst):
+            im = Image.open(os.path.join(NASA, TEXTURES[k])).convert("RGB"); im.thumbnail((2048, 1024), Image.LANCZOS); im.save(dst, quality=90)
+
+def timeline(work, lines, speed=1.0, gap=0.3, tail=0.9):
+    tl = synth([("main", "", lines)], work, cards=False, gap=gap, seggap=tail, speed=speed)
+    make_mix(work, tl); return tl
+
+def props(work, tl, scene, series, credit, mascot=None, telops=(), next_text=None, notes=()):
+    wrapsub.configure(940, 64)
+    L = []
+    for e in tl:
+        pg = wrapsub.pages(e["text"]); tot = sum(len(x) for x in pg); t0 = e["t0"]; span = e["t1"] - 0.05 - e["t0"]; pages = []
+        for x in pg: t1 = t0 + span * len(x) / tot; pages.append(dict(t0=t0, t1=t1, text=x)); t0 = t1
+        L.append(dict(vis=e["vis"], text=e["text"], t0=e["t0"], t1=e["t1"], pages=pages))
+    first = {e["vis"]: e for e in reversed(tl)}
+    M = [dict(t0=e["t0"], t1=e["t1"], expr=(mascot(e) if mascot else "normal")) for e in tl]
+    T = [dict(t0=first[v]["t0"] + a, t1=first[v]["t0"] + a + d, text=s) for v, s, a, d in telops]
+    N = [dict(t0=first[v]["t0"], t1=first[v]["t1"], text=s) for v, s in notes]
+    p = dict(scene=scene, duration=tl[-1]["t1"], series=series, credit=credit, lines=L, mascot=M, telops=T, notes=N)
+    if next_text: p["next"] = dict(t0=tl[-1]["t0"], t1=tl[-1]["t1"], text=next_text)
+    json.dump(p, open(f"{work}/props.json", "w"), ensure_ascii=False, indent=1)
+    return f"{work}/props.json"
+
+def node(*args):
+    subprocess.run(["node", os.path.join(REMOTION, "render.mjs"), *args], check=True, cwd=REMOTION)
+
+def stills(work, times):
+    """確認用：指定秒の静止画を work/stills/ に書き出す（動画全体は書き出さない）"""
+    node(f"{work}/props.json", f"{work}/stills", "--stills", ",".join(str(t) for t in times))
+
+def render(work, out_mp4):
+    node(f"{work}/props.json", f"{work}/video_noaudio.mp4")
+    subprocess.run(f'ffmpeg -y -loglevel error -i "{work}/video_noaudio.mp4" -i "{work}/mix.wav" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 160k -ar 48000 -af loudnorm=I=-14:TP=-1.5 -shortest -movflags +faststart "{out_mp4}"', shell=True, check=True)
+    return out_mp4

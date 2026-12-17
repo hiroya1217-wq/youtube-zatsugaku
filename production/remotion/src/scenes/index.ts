@@ -1,0 +1,9 @@
+import React from 'react';
+import * as moon30 from './moon30';
+/** 場面ごとの時間の目印：台本の行（vis）→ その行の開始・終了秒 */
+export type Cues = Record<string, {t0: number; t1: number}>;
+export type SceneDef = {Scene: React.FC<{t: number; cues: Cues}>; Overlay?: React.FC<{t: number; cues: Cues}>};
+/** 新しい3D場面はここに登録する（scene: "moon30" のように props で選ぶ） */
+export const SCENES: Record<string, SceneDef> = {
+  moon30: {Scene: moon30.Scene, Overlay: moon30.Overlay},
+};

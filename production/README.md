@@ -47,3 +47,33 @@ python3 production/2026-12-22_animal_hearts/make.py   # 長尺。output/2026-12-
 - 自作のイメージ図には、画面に「※イメージ図」と表示する
 - 2026-12-22 生成分から、なべちゃんこを入れる（右下常駐＋上下の揺れ、サムネは右側）。長尺は `longform.build(..., mascot_plan=..., card_pos=...)`、右下（1920×1080で x>1680, y>780）は図解に何も置かない
 - 投稿は自動で行わない
+
+## 3D場面Shorts（Remotion＋Three.js）
+
+説明対象だけを3Dで動かし、なべちゃんこ・字幕・シリーズ名は2Dで重ねるShortsのテンプレート（2026-12-17〜）。
+
+| 場所 | 中身 |
+|---|---|
+| `remotion/src/Short3D.tsx` | 1080×1920・30fps の枠。3D場面の上に、シリーズ名の帯（上部に常時）、テロップ、字幕、なべちゃんこ（右下・上下に揺れる）、次回予告の帯、クレジットを重ねる。画面の安全域は `LAYOUT` で一括管理 |
+| `remotion/src/scenes/` | 3D場面。1本ごとに `<名前>.tsx` を作り、`scenes/index.ts` に登録する。`Scene`（3D）と `Overlay`（3D座標に合わせた2Dラベル）を書く。カメラは時間の関数にして、3Dとラベルで同じものを使う（`common.tsx` の `project()`） |
+| `remotion/render.mjs` | 書き出し。`node render.mjs props.json out.mp4`（無音の動画）／`--stills 1.0,5.5`（指定秒の静止画だけ） |
+| `lib/short3d.py` | Python 側：VOICEVOX → BGM・効果音（`shortform.make_mix`）→ 字幕のページ分け → `props.json` → Remotion → 音声を重ねて -14 LUFS にそろえる |
+| `lib/textures.py` | 球に巻く地図（正距円筒）を自作。地球＝陸地の形は Natural Earth、月＝乱数で描いたイメージ図 |
+
+準備（初回だけ）：
+
+```bash
+cd production/remotion && npm install     # remotion 4 / @remotion/three / three / @react-three/fiber 8 / react 18
+```
+
+実行例：
+
+```bash
+python3 production/2026-12-23_moon30_3d/make.py --stills 0.5,6.5,22   # 静止画で確認（数十秒）
+python3 production/2026-12-23_moon30_3d/make.py                       # 本番の書き出し
+```
+
+- ブラウザはサンドボックスに入っている Playwright の headless shell を使い、WebGL はソフトウェア描画（`gl: swangle`）。別の環境では `REMOTION_CHROME` で場所を指定する
+- 台本の行の `vis`（hook / count …）が、3D場面側の時間の目印になる。行のあとに間を入れたいときは `(vis, 字幕, 読み上げ, 間の秒)`
+- NASA 3D Resources の `Earth (B)` と `Moon` は写真（正方形）で球に巻けないので、3Dでは `lib/textures.py` の自作地図を使う（画面に「※イメージ図」を出す）
+- Remotion のライセンス：個人・社員3人以下の会社は無料。チャンネルが法人化・増員するときは https://www.remotion.dev/license を確認する

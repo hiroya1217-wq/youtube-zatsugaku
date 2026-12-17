@@ -22,6 +22,25 @@ def ts(t): h = int(t // 3600); m = int(t % 3600 // 60); s = t % 60; return f"{h}
 def tone(f, dur, vol, decay):
     x = np.arange(int(SR * dur)) / SR; return np.sin(2 * np.pi * np.cumsum(np.broadcast_to(f, x.shape)) / SR) * np.exp(-x * decay) * vol
 
+def make_mix(work, tl):
+    """voice.wav に BGM（明るい短いフレーズの繰り返し）と場面切り替えの効果音を足して mix.wav を書く。"""
+    with wave.open(f"{work}/voice.wav") as w: voice = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+    n = len(voice); bgm = np.zeros(n, np.float32)
+    notes_ = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.0, 698.46]; step = int(SR * 0.25)
+    for k in range(n // step):
+        seg = tone(notes_[k % 8], step / SR, 0.035, 10)
+        if k % 2 == 0: seg = seg + tone([130.81, 146.83][(k // 8) % 2], step / SR, 0.07, 6)
+        bgm[k * step:(k + 1) * step] += seg
+    prev = None
+    for e in tl:
+        if e["vis"] != prev:
+            a = int(e["t0"] * SR); s = tone(np.linspace(300, 1300, int(SR * 0.18)), 0.18, 0.12, 8); bgm[a:a + len(s)] += s[: n - a]
+        prev = e["vis"]
+    mix = np.clip(voice * 0.95 + bgm, -1, 1)
+    with wave.open(f"{work}/mix.wav", "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix * 32767).astype(np.int16).tobytes())
+    return f"{work}/mix.wav"
+
 def build(work, lines, scene, credit, out_mp4, notes=None, speed=1.05, tail=0.6):
     os.makedirs(work, exist_ok=True)
     tl = synth([("main", "", lines)], work, cards=False, gap=0.18, seggap=tail, speed=speed)
@@ -41,20 +60,6 @@ def build(work, lines, scene, credit, out_mp4, notes=None, speed=1.05, tail=0.6)
         for e in tl:
             if e["vis"] == key: ev.append(f"Dialogue: 0,{ts(e['t0'])},{ts(e['t1'])},Note,,0,0,0,,{txt}")
     open(f"{work}/subs.ass", "w").write(HDR + "\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" + "\n".join(ev) + "\n")
-    with wave.open(f"{work}/voice.wav") as w: voice = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
-    n = len(voice); bgm = np.zeros(n, np.float32)
-    notes_ = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.0, 698.46]; step = int(SR * 0.25)
-    for k in range(n // step):
-        seg = tone(notes_[k % 8], step / SR, 0.035, 10)
-        if k % 2 == 0: seg = seg + tone([130.81, 146.83][(k // 8) % 2], step / SR, 0.07, 6)
-        bgm[k * step:(k + 1) * step] += seg
-    prev = None
-    for e in tl:
-        if e["vis"] != prev:
-            a = int(e["t0"] * SR); s = tone(np.linspace(300, 1300, int(SR * 0.18)), 0.18, 0.12, 8); bgm[a:a + len(s)] += s[: n - a]
-        prev = e["vis"]
-    mix = np.clip(voice * 0.95 + bgm, -1, 1)
-    with wave.open(f"{work}/mix.wav", "wb") as w:
-        w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix * 32767).astype(np.int16).tobytes())
+    make_mix(work, tl)
     subprocess.run(f'ffmpeg -y -loglevel error -i "{work}/video_noaudio.mp4" -i "{work}/mix.wav" -vf "ass={work}/subs.ass" -map 0:v -map 1:a -c:v libx264 -preset veryfast -crf 19 -pix_fmt yuv420p -c:a aac -b:a 160k -ar 48000 -af loudnorm=I=-14:TP=-1.5 -shortest -movflags +faststart "{out_mp4}"', shell=True, check=True)
     return tl
