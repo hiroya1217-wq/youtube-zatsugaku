@@ -96,7 +96,7 @@ export const Short3D: React.FC<Short3DProps> = (p) => {
   const S = SCENES[p.scene];
   return (
     <AbsoluteFill style={{background: '#02030a'}}>
-      <ThreeCanvas width={width} height={height} linear={false} gl={{antialias: true, preserveDrawingBuffer: true}} dpr={1}>
+      <ThreeCanvas width={width} height={height} linear={false} shadows gl={{antialias: true, preserveDrawingBuffer: true}} dpr={1}>
         <S.Scene t={t} cues={cues} />
       </ThreeCanvas>
       {S.Overlay ? <S.Overlay t={t} cues={cues} /> : null}
