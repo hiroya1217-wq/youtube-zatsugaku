@@ -1,6 +1,7 @@
 import React from 'react';
 import * as moon30 from './moon30';
 import * as spotlight from './spotlight';
+import * as truth from './truth';
 /** 場面ごとの時間の目印：台本の行（vis）→ その行の開始・終了秒 */
 export type Cues = Record<string, {t0: number; t1: number}>;
 export type SceneDef = {Scene: React.FC<{t: number; cues: Cues}>; Overlay?: React.FC<{t: number; cues: Cues}>};
@@ -8,4 +9,5 @@ export type SceneDef = {Scene: React.FC<{t: number; cues: Cues}>; Overlay?: Reac
 export const SCENES: Record<string, SceneDef> = {
   moon30: {Scene: moon30.Scene, Overlay: moon30.Overlay},
   spotlight: {Scene: spotlight.Scene, Overlay: spotlight.Overlay},
+  truth: {Scene: truth.Scene, Overlay: truth.Overlay},
 };
