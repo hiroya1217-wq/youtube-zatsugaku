@@ -17,27 +17,27 @@ const FONT = '"Noto Sans CJK JP", sans-serif';
 const cueOr = (c: Cues, k: string, d: number) => c[k] ?? {t0: d, t1: d + 2};
 
 // ---------- 舌の形（v=0 奥, v=1 先。u=-1〜1 左右） ----------
-const LEN = 3.4, Z0 = -1.7;
-const halfW = (v: number) => 1.05 * (v < 0.72 ? 1 - 0.12 * (1 - v / 0.72) : Math.sqrt(Math.max(0, 1 - ((v - 0.72) / 0.28) ** 2)));
-const surf = (u: number, v: number): [number, number, number] => {
+export const LEN = 3.4, Z0 = -1.7;
+export const halfW = (v: number) => 1.05 * (v < 0.72 ? 1 - 0.12 * (1 - v / 0.72) : Math.sqrt(Math.max(0, 1 - ((v - 0.72) / 0.28) ** 2)));
+export const surf = (u: number, v: number): [number, number, number] => {
   const w = halfW(v); const x = u * w;
   const y = 0.34 * Math.sqrt(Math.max(0, 1 - u * u)) * (0.55 + 0.45 * Math.sqrt(Math.max(0, 1 - v * 0.4))) - 0.07 * Math.exp(-((u / 0.14) ** 2)) * (v < 0.9 ? 1 : 0.3);
   return [x, y, Z0 + LEN * v];
 };
-const TASTES = [
+export const TASTES = [
   {key: 'sweet', label: '甘', name: '甘い', col: '#ffd24a'},
   {key: 'salty', label: '塩', name: '塩辛い', col: '#7fe07a'},
   {key: 'sour', label: '酸', name: '酸っぱい', col: '#7fb8ff'},
   {key: 'bitter', label: '苦', name: '苦い', col: '#c08cff'},
 ];
 // 誤りの地図のタイル（taste の番号, u, v, 幅u, 幅v）
-const ZONES: [number, number, number, number, number][] = [
+export const ZONES: [number, number, number, number, number][] = [
   [0, 0, 0.9, 0.9, 0.12], [1, -0.72, 0.68, 0.38, 0.16], [1, 0.72, 0.68, 0.38, 0.16],
   [2, -0.75, 0.42, 0.38, 0.18], [2, 0.75, 0.42, 0.38, 0.18], [3, 0, 0.12, 1.1, 0.14],
 ];
-const BAR_X = [-0.75, -0.25, 0.25, 0.75];
-const SMALL = [0.62, 0.56, 0.6, 0.54];     // 1901年：小さな差（形だけ。数字は出さない）
-const BIG = [1.15, 0.32, 0.8, 0.22];       // 描き直しで誇張された差（イメージ）
+export const BAR_X = [-0.75, -0.25, 0.25, 0.75];
+export const SMALL = [0.62, 0.56, 0.6, 0.54];     // 1901年：小さな差（形だけ。数字は出さない）
+export const BIG = [1.15, 0.32, 0.8, 0.22];       // 描き直しで誇張された差（イメージ）
 
 // ---------- カメラ ----------
 const TOP: Pose = {pos: [0, 5.6, 3.3], target: [0, 0, -0.35], fov: 42};
@@ -80,8 +80,8 @@ const letter = (s: string, col: string) => tex(128, 128, (g) => {
   g.font = `900 96px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 12; g.strokeStyle = '#222'; g.strokeText(s, 64, 70); g.fillStyle = col; g.fillText(s, 64, 70);
 });
 
-const TongueMesh: React.FC<{map: THREE.Texture}> = ({map}) => {
-  const geo = useMemo(() => {
+/** 舌の形（上面＋縁から下へ垂らした側面）。3Dキャラ版（tongue3dv2）でも使う */
+export const makeTongueGeo = (bottom = -0.25) => {
     const NU = 56, NV = 90, pos: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const u = -1 + 2 * i / NU, v = j / NV; pos.push(...surf(u, v)); uv.push(i / NU * 2, v * 3); }
     for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
@@ -90,10 +90,12 @@ const TongueMesh: React.FC<{map: THREE.Texture}> = ({map}) => {
     for (let j = 0; j <= NV; j++) rim.push(j * (NU + 1));
     for (let i = 0; i <= NU; i++) rim.push(NV * (NU + 1) + i);
     for (let j = NV; j >= 0; j--) rim.push(j * (NU + 1) + NU);
-    rim.forEach((k) => { pos.push(pos[k * 3], -0.25, pos[k * 3 + 2]); uv.push(0, 0); });
+    rim.forEach((k) => { pos.push(pos[k * 3], bottom, pos[k * 3 + 2]); uv.push(0, 0); });
     for (let r = 0; r < rim.length - 1; r++) { const a = rim[r], b = rim[r + 1], c = base + r, d = base + r + 1; idx.push(a, b, c, b, d, c); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
-  }, []);
+};
+const TongueMesh: React.FC<{map: THREE.Texture}> = ({map}) => {
+  const geo = useMemo(() => makeTongueGeo(), []);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   return <mesh geometry={geo} castShadow receiveShadow><meshStandardMaterial map={map} roughness={0.55} side={THREE.DoubleSide} /></mesh>;
 };

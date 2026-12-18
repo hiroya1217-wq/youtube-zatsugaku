@@ -50,7 +50,8 @@ def props(work, tl, scene, series, credit, mascot=None, telops=(), next_text=Non
         for x in pg: t1 = t0 + span * len(x) / tot; pages.append(dict(t0=t0, t1=t1, text=x)); t0 = t1
         L.append(dict(vis=e["vis"], text=e["text"].replace("|", ""), t0=e["t0"], t1=e["t1"], pages=pages))
     first = {e["vis"]: e for e in reversed(tl)}
-    M = [dict(t0=e["t0"], t1=e["t1"], expr=(mascot(e) if mascot else "normal")) for e in tl]
+    # mascot=False：2Dのなべちゃんこを出さない（3Dのなべちゃんこが場面の中にいるとき）
+    M = [] if mascot is False else [dict(t0=e["t0"], t1=e["t1"], expr=(mascot(e) if mascot else "normal")) for e in tl]
     def tel(x):  # (vis, 文字, ずれ秒, 表示秒[, 大きさ[, y[, 色]]])。表示秒に None で、その行の終わりまで
         t0 = first[x[0]]["t0"] + x[2]; t1 = t0 + x[3] if x[3] is not None else first[x[0]]["t1"]
         d = dict(t0=t0, t1=t1, text=x[1])
