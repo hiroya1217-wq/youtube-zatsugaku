@@ -1,4 +1,4 @@
-// 使い方: node render.mjs <props.json> <出力.mp4>            … 無音の動画を書き出す（音声は Python 側で重ねる）
+// 使い方: node render.mjs <props.json> <出力.mp4>            … 無音の動画を書き出す（音声は Python 側で重ねる）。環境変数 FRAMES=100-399 で一部のフレームだけ
 //        node render.mjs <props.json> <出力フォルダ> --stills 1.0,5.5  … 指定秒の静止画（JPEG）だけ書き出して確認する
 // ブラウザはサンドボックスに入っている Playwright の headless shell を使う（REMOTION_CHROME で変更可）。WebGL はソフトウェア描画（swangle）。
 import fs from 'node:fs';
@@ -27,6 +27,7 @@ if (flag === '--stills') {
   let last = -1;
   await renderMedia({
     composition, serveUrl, inputProps, codec: 'h264', outputLocation: out, muted: true, crf: 18,
+    ...(process.env.FRAMES ? {frameRange: process.env.FRAMES.split('-').map(Number)} : {}),
     imageFormat: 'jpeg', jpegQuality: 90, concurrency: Number(process.env.REMOTION_CONCURRENCY || 2), ...common,
     onProgress: ({progress}) => { const p = Math.floor(progress * 10); if (p !== last) { last = p; console.log(`render ${p * 10}%`); } },
   });

@@ -12,7 +12,7 @@ export type Line = {vis: string; text: string; t0: number; t1: number; pages: {t
 export type Span = {t0: number; t1: number; text?: string; expr?: string; y?: number; size?: number; color?: string};
 export type Short3DProps = {
   scene: string; duration: number; series: string; credit: string;
-  lines: Line[]; mascot: Span[]; telops: Span[]; notes: Span[]; next?: Span;
+  lines: Line[]; mascot: Span[]; telops: Span[]; notes: Span[]; next?: Span; amp?: number[];
 };
 
 const FONT = '"Noto Sans CJK JP", "Noto Sans JP", sans-serif';
@@ -97,9 +97,9 @@ export const Short3D: React.FC<Short3DProps> = (p) => {
   return (
     <AbsoluteFill style={{background: '#02030a'}}>
       <ThreeCanvas width={width} height={height} linear={false} shadows gl={{antialias: true, preserveDrawingBuffer: true}} dpr={1}>
-        <S.Scene t={t} cues={cues} />
+        <S.Scene t={t} cues={cues} amp={p.amp} />
       </ThreeCanvas>
-      {S.Overlay ? <S.Overlay t={t} cues={cues} /> : null}
+      {S.Overlay ? <S.Overlay t={t} cues={cues} amp={p.amp} /> : null}
       <SeriesBand text={p.series} />
       {p.telops.filter((s) => s.t0 <= t && t < s.t1).map((s, i) => <Telop key={i} s={s} t={t} />)}
       {p.notes.filter((s) => s.t0 <= t && t < s.t1).map((s, i) => (
