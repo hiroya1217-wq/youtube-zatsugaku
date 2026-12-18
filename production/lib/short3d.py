@@ -6,7 +6,7 @@
 
 lines: [(vis, 字幕[, 読み上げ[, 行のあとの間（秒）]])]。vis は3D場面側で時間の目印（cue）として使う。
 mascot: 行 → 表情（normal/surprise/think/quiz/joy/trouble）を返す関数
-telops: [(vis, 文字, 行の開始からのずれ秒, 表示秒[, 文字の大きさ])]　字幕の「|」は改行位置の指定　next_text: 最後の行で出す次回予告の帯
+telops: [(vis, 文字, 行の開始からのずれ秒, 表示秒[, 文字の大きさ[, y[, 色]]])]　字幕の「|」は改行位置の指定　next_text: 最後の行で出す次回予告の帯
 """
 import os, json, shutil, subprocess
 from PIL import Image
@@ -51,7 +51,13 @@ def props(work, tl, scene, series, credit, mascot=None, telops=(), next_text=Non
         L.append(dict(vis=e["vis"], text=e["text"].replace("|", ""), t0=e["t0"], t1=e["t1"], pages=pages))
     first = {e["vis"]: e for e in reversed(tl)}
     M = [dict(t0=e["t0"], t1=e["t1"], expr=(mascot(e) if mascot else "normal")) for e in tl]
-    T = [dict(t0=first[x[0]]["t0"] + x[2], t1=first[x[0]]["t0"] + x[2] + x[3], text=x[1], **({"size": x[4]} if len(x) > 4 else {})) for x in telops]
+    def tel(x):  # (vis, 文字, ずれ秒, 表示秒[, 大きさ[, y[, 色]]])。表示秒に None で、その行の終わりまで
+        t0 = first[x[0]]["t0"] + x[2]; t1 = t0 + x[3] if x[3] is not None else first[x[0]]["t1"]
+        d = dict(t0=t0, t1=t1, text=x[1])
+        for k, i in (("size", 4), ("y", 5), ("color", 6)):
+            if len(x) > i and x[i] is not None: d[k] = x[i]
+        return d
+    T = [tel(x) for x in telops]
     N = [dict(t0=first[v]["t0"], t1=first[v]["t1"], text=s) for v, s in notes]
     p = dict(scene=scene, duration=tl[-1]["t1"], series=series, credit=credit, lines=L, mascot=M, telops=T, notes=N)
     if next_text: p["next"] = dict(t0=tl[-1]["t0"], t1=tl[-1]["t1"], text=next_text)

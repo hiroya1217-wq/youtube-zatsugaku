@@ -3,6 +3,7 @@ import * as moon30 from './moon30';
 import * as spotlight from './spotlight';
 import * as truth from './truth';
 import * as truth3d from './truth3d';
+import * as exposure from './exposure';
 /** 場面ごとの時間の目印：台本の行（vis）→ その行の開始・終了秒 */
 export type Cues = Record<string, {t0: number; t1: number}>;
 export type SceneDef = {Scene: React.FC<{t: number; cues: Cues}>; Overlay?: React.FC<{t: number; cues: Cues}>};
@@ -12,4 +13,5 @@ export const SCENES: Record<string, SceneDef> = {
   spotlight: {Scene: spotlight.Scene, Overlay: spotlight.Overlay},
   truth: {Scene: truth.Scene, Overlay: truth.Overlay},
   truth3d: {Scene: truth3d.Scene, Overlay: truth3d.Overlay},
+  exposure: {Scene: exposure.Scene, Overlay: exposure.Overlay},
 };
