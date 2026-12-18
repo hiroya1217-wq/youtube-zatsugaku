@@ -12,8 +12,8 @@ export type Cues = Record<string, {t0: number; t1: number}>;
 
 export const FRONT = 0.4;              // 切り口の z
 export const PORE: V3 = [0, 0, FRONT]; // 毛穴の口
-export const S = 0.55;                 // なべちゃんこの大きさ
-export const NP: V3 = [-0.62, 0, 0.22], NP2: V3 = [-0.34, 0, 0.2], NP3: V3 = [-0.68, 0, 0.17];
+export const S = 0.7;                  // なべちゃんこの大きさ（2026-12-19：表情が読めるよう 0.55→0.7）
+export const NP: V3 = [-0.66, 0, 0.22], NP2: V3 = [-0.38, 0, 0.2], NP3: V3 = [-0.85, 0, 0.3];
 const cue = (c: Cues, k: string) => c[k] ?? {t0: 0, t1: 0};
 const ampAt = (amp: number[] | undefined, t: number) => (amp ? amp[Math.min(amp.length - 1, Math.max(0, Math.round(t * 30)))] ?? 0 : 0);
 
@@ -58,7 +58,7 @@ export const state = (t: number, c: Cues, amp?: number[]): State => {
       cam = mix(frame([0, -0.3, 0.4], 1.5, -0.15, 0.1), {pos: [0.04, -0.22, FRONT + 0.75], target: [0, -0.38, FRONT - 0.1], fov: 46}, k); focus = [0, -0.3, FRONT]; bokeh = 1.5; }
     else if (t < c2) { shot = 'inside'; cam = mix({pos: [0.04, -0.22, FRONT + 0.75], target: [0, -0.38, FRONT - 0.1], fov: 46}, {pos: [0.12, -0.2, FRONT + 0.9], target: [0, -0.32, FRONT - 0.1], fov: 46}, ramp(t, c1, c2)); focus = [0, -0.3, FRONT]; bokeh = 1.5; }
     else { shot = 'poreedge'; const k = ramp(t, c2, jp.t0);
-      cam = mix(frame(add(NP, [0.32, 0.2, 0.05]), 0.85, 0.55, 0.22), frame(add(NP, [0.32, 0.2, 0.05]), 0.8, 0.45, 0.22), k); focus = add(NP, [0.2, 0.25, 0.1]);
+      cam = mix(frame(add(NP, [0.3, 0.26, 0.05]), 0.85, 0.55, 0.22), frame(add(NP, [0.3, 0.26, 0.05]), 0.8, 0.45, 0.22), k); focus = add(NP, [0.2, 0.25, 0.1]);
       nabe.armR = armBlend(1, null, aim(NP, 0.3, [0, 0.0, FRONT], S, 1), ease(ramp(t, c2, c2 + 0.5))); nabe.face = 'think'; }
   } else if (t < inf.t0) {
     // 日本で90%以上：全体を回り込んで見せる → なべちゃんこが毛穴の近くへ歩く
@@ -68,7 +68,7 @@ export const state = (t: number, c: Cues, amp?: number[]): State => {
     else { shot = 'walk'; const k = ease(ramp(t, mid + 0.2, inf.t0 - 0.4));
       nabe.pos = [lerp(NP[0], NP2[0], k), 0, lerp(NP[2], NP2[2], k)]; nabe.walk = Math.sin(Math.PI * k) > 0.05 ? 1 : 0; nabe.walk = Math.min(1, Math.sin(Math.PI * k) * 3); nabe.walkPhase = t * 10; nabe.rotY = lerp(0.3, 0.9, Math.sin(Math.PI * k));
       nabe.face = 'normal';
-      cam = frame(add(nabe.pos, [0.2, 0.25, 0.05]), 0.9, lerp(0.3, 0.45, ramp(t, mid, inf.t0)), 0.18); focus = add(nabe.pos, [0, 0.4, 0]); }
+      cam = frame(add(nabe.pos, [0.2, 0.3, 0.05]), 0.9, lerp(0.3, 0.45, ramp(t, mid, inf.t0)), 0.18); focus = add(nabe.pos, [0, 0.4, 0]); }
   } else if (t < pr.t0) {
     // 炎症：中で菌が増え、まわりが赤く腫れる
     clog = 1; bact = ease(ramp(t, inf.t0 + 0.3, inf.t0 + 3.5)); red = ease(ramp(t, inf.t0 + 1.5, inf.t1)) * 0.75;
@@ -82,7 +82,7 @@ export const state = (t: number, c: Cues, amp?: number[]): State => {
     clog = 1; bact = 1; red = 0.75 + 0.25 * ease(ramp(t, pr.t0 + 1.0, pr.t0 + 3.0)); nabe.pos = NP3; nabe.rotY = 0.35; nabe.face = 'trouble';
     fingers = ease(ramp(t, pr.t0 + 0.1, pr.t0 + 1.0));
     const mid = pr.t0 + 2.6;
-    if (t < mid) { shot = 'press'; cam = mix(frame([0.0, 0.18, 0.15], 1.25, 0.05, 0.32), frame([0.0, 0.18, 0.15], 1.15, 0.1, 0.3), ramp(t, pr.t0, mid)); focus = [0, 0.12, FRONT]; }
+    if (t < mid) { shot = 'press'; cam = mix(frame([-0.28, 0.2, 0.2], 1.45, 0.05, 0.3), frame([-0.28, 0.2, 0.2], 1.38, 0.1, 0.28), ramp(t, pr.t0, mid)); focus = [0, 0.12, FRONT]; }
     else { shot = 'redpulse'; cam = mix(frame([0.18, -0.4, FRONT], 0.8, 0.1, 0.0), frame([0.18, -0.4, FRONT], 0.75, 0.18, 0.0), ramp(t, mid, wl.t0)); focus = [0, -0.25, FRONT]; bokeh = 1.5; }
   } else if (t < cs.t0) {
     // 壁が壊れると：ひび → 中身が周りへ漏れる
@@ -90,13 +90,13 @@ export const state = (t: number, c: Cues, amp?: number[]): State => {
     crack = ease(ramp(t, wl.t0 + 0.4, wl.t0 + 2.2)); leak = ease(ramp(t, wl.t0 + 1.8, cs.t0 - 0.2));
     const mid = wl.t0 + 2.6;
     if (t < mid) { shot = 'crack'; cam = mix({pos: [0.12, -0.32, FRONT + 0.8], target: [0, -0.36, FRONT - 0.1], fov: 44}, {pos: [0.05, -0.32, FRONT + 0.72], target: [0, -0.36, FRONT - 0.1], fov: 44}, ramp(t, wl.t0, mid)); focus = [0, -0.35, FRONT]; bokeh = 1.5; }
-    else { shot = 'leak'; cam = mix(frame([0, -0.45, FRONT], 1.2, 0.1, 0.05), frame([0, -0.45, FRONT], 1.3, -0.05, 0.05), ramp(t, mid, cs.t0)); focus = [0, -0.4, FRONT]; bokeh = 1; }
+    else { shot = 'leak'; cam = mix(frame([-0.25, -0.35, FRONT], 1.5, 0.1, 0.08), frame([-0.25, -0.35, FRONT], 1.55, -0.02, 0.08), ramp(t, mid, cs.t0)); focus = [0, -0.4, FRONT]; bokeh = 1; }
   } else if (t < dm.t0) {
     // 締め：触らないジェスチャー
     FULL(); shot = 'stop'; nabe.pos = NP3; const k = ease(ramp(t, cs.t0, cs.t0 + 0.6)); stop = k;
     nabe.rotY = lerp(0.35, 0.2, k); nabe.face = 'normal'; nabe.talk = 0;
     nabe.armL = armBlend(-1, null, new THREE.Vector3(-0.15, 0.25, 1), k); nabe.armR = armBlend(1, null, new THREE.Vector3(0.15, 0.25, 1), k);
-    cam = mix(frame(add(NP3, [0.12, 0.28, 0]), 0.75, 0.35, 0.12), frame(add(NP3, [0.12, 0.28, 0]), 0.7, 0.2, 0.12), easeIO(ramp(t, cs.t0, dm.t0))); focus = add(NP3, [0, 0.4, 0]); bokeh = 3;
+    cam = mix(frame(add(NP3, [0.12, 0.34, 0]), 0.75, 0.35, 0.12), frame(add(NP3, [0.12, 0.34, 0]), 0.7, 0.2, 0.12), easeIO(ramp(t, cs.t0, dm.t0))); focus = add(NP3, [0, 0.4, 0]); bokeh = 3;
   } else if (t < nx.t0) {
     // 皮膚科に相談する選択肢も（言い切らない）
     FULL(); nabe.pos = NP3; chip = ease(ramp(t, dm.t0 + 0.8, dm.t0 + 1.3));
@@ -105,14 +105,14 @@ export const state = (t: number, c: Cues, amp?: number[]): State => {
     nabe.rotY = 0.2; nabe.face = 'normal'; const mid = dm.t0 + 2.9;
     if (t < mid) { shot = 'derm1'; cam = frame([-0.25, -0.2, 0.3], 1.4, lerp(0.35, 0.05, easeIO(ramp(t, dm.t0, mid))), 0.18); focus = add(NP3, [0, 0.4, 0]); }
     else { shot = 'derm2'; nabe.headPitch = 0.15 * Math.max(0, Math.sin((t - mid) * 6)); nabe.face = 'joy';
-      cam = mix(frame(add(NP3, [0.12, 0.28, 0]), 0.85, -0.2, 0.12), frame(add(NP3, [0.12, 0.28, 0]), 0.8, -0.1, 0.12), ramp(t, mid, nx.t0)); focus = add(NP3, [0, 0.4, 0]); bokeh = 2.5; }
+      cam = mix(frame(add(NP3, [0.12, 0.34, 0]), 0.85, -0.2, 0.12), frame(add(NP3, [0.12, 0.34, 0]), 0.8, -0.1, 0.12), ramp(t, mid, nx.t0)); focus = add(NP3, [0, 0.4, 0]); bokeh = 2.5; }
   } else {
     // 長尺へ：手を振って、冒頭の絵に戻る（ループ）
     FULL(); nabe.pos = NP3; nabe.rotY = lerp(0.2, 0.3, ease(ramp(t, nx.t0, nx.t1))); nabe.face = 'joy'; nabe.talk = a;
     const w = ease(ramp(t, nx.t0, nx.t0 + 0.4)) * (1 - ease(ramp(t, nx.t1 - 1.8, nx.t1 - 1.2)));
     nabe.armL = armBlend(-1, null, new THREE.Vector3(-(0.35 + 0.25 * Math.sin(t * 9)), 1, 0.35), w);
     const mid = nx.t0 + 3.0;
-    if (t < mid) { shot = 'wave'; cam = frame(add(NP3, [0.12, 0.28, 0]), 0.85, 0.15, 0.12); focus = add(NP3, [0, 0.4, 0]); bokeh = 2.5; }
+    if (t < mid) { shot = 'wave'; cam = frame(add(NP3, [0.12, 0.34, 0]), 0.85, 0.15, 0.12); focus = add(NP3, [0, 0.4, 0]); bokeh = 2.5; }
     else if (t < mid + 2.0) { shot = 'back'; cam = mix(frame(add(NP3, [0.2, 0.2, 0.1]), 1.0, 0.45, 0.15), frame(add(NP3, [0.25, 0.15, 0.1]), 1.1, 0.35, 0.14), ramp(t, mid, mid + 2.0)); focus = add(NP3, [0, 0.4, 0]); }
     else { shot = 'loop'; cam = mix(frame([-0.12, -0.2, 0.3], 1.4, 0.1, 0.12), H1, easeIO(ramp(t, mid + 2.0, nx.t1))); focus = [0, -0.1, FRONT]; }
   }

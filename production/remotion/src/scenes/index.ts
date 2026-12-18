@@ -12,7 +12,7 @@ import * as likinggap from './likinggap';
 import * as acne from './acne';
 /** 場面ごとの時間の目印：台本の行（vis）→ その行の開始・終了秒 */
 export type Cues = Record<string, {t0: number; t1: number}>;
-export type SceneProps = {t: number; cues: Cues; amp?: number[]};
+export type SceneProps = {t: number; cues: Cues; amp?: number[]; debug?: Record<string, boolean>};
 export type SceneDef = {Scene: React.FC<SceneProps>; Overlay?: React.FC<SceneProps>};
 /** 新しい3D場面はここに登録する（scene: "moon30" のように props で選ぶ） */
 export const SCENES: Record<string, SceneDef> = {

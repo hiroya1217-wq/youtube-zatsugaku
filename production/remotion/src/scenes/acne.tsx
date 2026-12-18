@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import {CameraRig, project, clamp01, ease, ramp, lerp} from './common';
 import {SceneProps} from './index';
 import {NabeHQ} from './nabeHQ';
-import {Lightformers, PostFX, texCanvas, lathe, rnd, Former} from './hq';
+import {Lightformers, PostFX, texCanvas, lathe, rnd, Former, fixNormals} from './hq';
 import {BigLabel, Bubble2D, CONTENT} from './overlay2d';
 import {state, FRONT, PORE, S, NP3} from './acne_state';
 import {V3, add} from './charstate';
@@ -18,7 +18,7 @@ const W0 = 1.5, BOT = -2.2, ZB = -1.6, SLAB = 0.25;
 /** 毛包の半径（y の関数）：口は漏斗形、中ほどは細く、根元（毛球）で少しふくらむ */
 const R = (y: number) => { const p: [number, number][] = [[0.02, 0.17], [0, 0.155], [-0.12, 0.11], [-0.3, 0.09], [-0.6, 0.085], [-0.85, 0.08], [-0.98, 0.11], [-1.08, 0.09], [-1.14, 0.0]];
   for (let i = 0; i < p.length - 1; i++) if (y <= p[i][0] && y >= p[i + 1][0]) { const k = (y - p[i][0]) / (p[i + 1][0] - p[i][0]); return p[i][1] + (p[i + 1][1] - p[i][1]) * k; } return 0; };
-const YS = Array.from({length: 46}, (_, i) => -i * 0.025).concat([-1.14]);
+const YS = Array.from({length: 45}, (_, i) => -(i + 1) * 0.025).concat([-1.14]); // y=0 は含めない（形の点が重なると法線が壊れる）
 
 /** 切り口の模様（表皮・真皮・皮下脂肪）。UV は世界座標 x,y から */
 const sectionTex = () => texCanvas('acne_section', 1024, 752, (c) => {
@@ -53,18 +53,20 @@ const skinTopTex = () => texCanvas('acne_skin', 512, 512, (c) => {
 const SkinBlock: React.FC<{red: number; crack: number}> = ({red, crack}) => {
   const slabGeo = useMemo(() => {
     const sh = new THREE.Shape(); sh.moveTo(-W0, 0); sh.lineTo(-R(0), 0);
-    for (const y of YS) sh.lineTo(-R(y), y);
-    for (const y of [...YS].reverse()) sh.lineTo(R(y), y);
+    const inner = YS.slice(0, -1);  // 底の点（半径0）は1回だけ
+    for (const y of inner) sh.lineTo(-R(y), y);
+    sh.lineTo(0, YS[YS.length - 1]);
+    for (const y of [...inner].reverse()) sh.lineTo(R(y), y);
     sh.lineTo(W0, 0); sh.lineTo(W0, BOT); sh.lineTo(-W0, BOT); sh.lineTo(-W0, 0);
     const g = new THREE.ExtrudeGeometry(sh, {depth: SLAB, bevelEnabled: false, curveSegments: 4});
     // 切り口の UV を世界座標から
     const p = g.attributes.position as THREE.BufferAttribute, uv = g.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + W0) / (2 * W0), 1 + p.getY(i) / -BOT);
-    return g;
+    return fixNormals(g);
   }, []);
   const pipeGeo = useMemo(() => {
-    const pts = YS.map((y) => new THREE.Vector2(Math.max(0.001, R(y)), y)).reverse();
-    return new THREE.LatheGeometry(pts, 48, Math.PI / 2, Math.PI);
+    const pts = [0, ...YS].map((y) => new THREE.Vector2(Math.max(0.01, R(y)), y)).reverse();
+    return fixNormals(new THREE.LatheGeometry(pts, 48, Math.PI / 2, Math.PI), new THREE.Vector3(0, 0, 1));
   }, []);
   const sec = useMemo(() => new THREE.MeshPhysicalMaterial({map: sectionTex(), roughness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.4, sheen: 0.4, sheenColor: new THREE.Color('#ffe0d8')}), []);
   const top = useMemo(() => new THREE.MeshPhysicalMaterial({map: skinTopTex(), roughness: 0.5, sheen: 0.6, sheenColor: new THREE.Color('#ffe6dc'), clearcoat: 0.25}), []);
@@ -188,7 +190,7 @@ const FORMERS: Former[] = [
   {pos: [0, 0.5, 8], size: [6, 3], color: '#ffffff', k: 1.0, lookAt: [0, 0, 0]},
 ];
 
-export const Scene: React.FC<SceneProps> = ({t, cues, amp}) => {
+export const Scene: React.FC<SceneProps> = ({t, cues, amp, debug = {}}) => {
   const s = state(t, cues, amp);
   const nb = s.chars[0];
   const floor = useMemo(() => new THREE.MeshStandardMaterial({color: '#f3e4ea', roughness: 0.9}), []);
@@ -203,14 +205,14 @@ export const Scene: React.FC<SceneProps> = ({t, cues, amp}) => {
       <directionalLight position={[3, 2, -3]} intensity={0.8} color="#ffd8e8" />
       <directionalLight position={[0.5, 0, 6]} intensity={0.9} color="#ffffff" />
       <mesh position={[0, BOT - 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} material={floor} receiveShadow><planeGeometry args={[30, 30]} /></mesh>
-      <SkinBlock red={s.red} crack={s.crack} />
-      <Gland />
-      <Contents t={t} s={s} />
-      <Bump red={s.red} />
-      <Fingers k={s.fingers} />
-      <NabeHQ look="nabe" position={nb.pos} rotY={nb.rotY} scale={S} face={nb.face} talk={nb.talk} armL={nb.armL} armR={nb.armR} headYaw={nb.headYaw} headPitch={nb.headPitch}
-        walk={nb.walk} walkPhase={nb.walkPhase} jump={nb.jump} t={t} />
-      <PostFX focus={s.focus} bokeh={s.bokeh} focusRange={0.5} bloom={0.3} ao={1.6} />
+      {debug['noSkinBlock'] ? null : <SkinBlock red={s.red} crack={s.crack} />}
+      {debug['noGland'] ? null : <Gland />}
+      {debug['noContents'] ? null : <Contents t={t} s={s} />}
+      {debug['noBump'] ? null : <Bump red={s.red} />}
+      {debug['noFingers'] ? null : <Fingers k={s.fingers} />}
+      {debug.noNabe ? null : <NabeHQ look="nabe" position={nb.pos} rotY={nb.rotY} scale={S} face={nb.face} talk={nb.talk} armL={nb.armL} armR={nb.armR} headYaw={nb.headYaw} headPitch={nb.headPitch}
+        walk={nb.walk} walkPhase={nb.walkPhase} jump={nb.jump} t={t} />}
+      {debug.noPost ? null : <PostFX focus={s.focus} bokeh={s.bokeh} focusRange={0.5} bloom={0.3} ao={1.6} debug={debug} />}
     </>
   );
 };
@@ -231,7 +233,7 @@ export const Overlay: React.FC<SceneProps> = ({t, cues, amp}) => {
     out.push(<div key="x" style={{position: 'absolute', left: 540, top: 600, transform: 'translate(-50%,-50%)', fontFamily: FONT, fontWeight: 900, fontSize: 260, color: '#E8243A', opacity: a, textShadow: '0 0 0 #fff, -8px -8px 0 #fff, 8px -8px 0 #fff, -8px 8px 0 #fff, 8px 8px 0 #fff'}}>×</div>);
   }
   if (s.stop > 0.3) { const q = P(add(NP3, [0, 0.62, 0])); if (q) out.push(<Bubble2D key="st" x={q.x + 170} y={q.y - 40} lines={['触らない！']} k={ease(ramp(s.stop, 0.3, 1))} tail="left" color="#E8243A" size={60} />); }
-  if (s.chip > 0) out.push(<Bubble2D key="ch" x={540} y={560} lines={['繰り返す・跡が心配なら', '皮膚科に相談する選択肢も']} k={s.chip} tail="none" dark color="#14213D" size={46} />);
+  if (s.chip > 0) out.push(<Bubble2D key="ch" x={540} y={560} lines={['繰り返す・跡が心配なら', '皮膚科に相談する選択肢も']} k={s.chip} tail="none" dark color="#14213D" size={60} />);
   if (s.rewind > 0) {
     out.push(<div key="rw" style={{position: 'absolute', inset: 0, background: 'repeating-linear-gradient(0deg, rgba(255,255,255,0.08) 0 6px, rgba(0,0,0,0.05) 6px 12px)'}} />);
     out.push(<div key="rwt" style={{position: 'absolute', left: 540, top: 520, transform: 'translate(-50%,-50%)', background: '#14213D', color: '#fff', fontFamily: FONT, fontWeight: 900, fontSize: 54, padding: '10px 34px', borderRadius: 50, opacity: Math.floor(t * 3) % 2 ? 1 : 0.75}}>⏪ 巻き戻し</div>);

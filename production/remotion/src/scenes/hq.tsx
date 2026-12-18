@@ -41,7 +41,7 @@ export const Lightformers: React.FC<{formers?: Former[]; base?: string; intensit
 };
 
 /** 画面の仕上げ。focus は ピントを合わせる3D座標（キャラの顔など）、bokeh はぼけの強さ */
-export const PostFX: React.FC<{focus: [number, number, number]; bokeh?: number; focusRange?: number; bloom?: number; ao?: number; exposure?: number}> = ({focus, bokeh = 3, focusRange = 0.6, bloom = 0.35, ao = 2.2, exposure = 1}) => {
+export const PostFX: React.FC<{focus: [number, number, number]; bokeh?: number; focusRange?: number; bloom?: number; ao?: number; exposure?: number; debug?: Record<string, boolean>}> = ({focus, bokeh = 3, focusRange = 0.6, bloom = 0.35, ao = 2.2, exposure = 1, debug = {}}) => {
   const {gl, scene, camera} = useThree();
   const fx = useMemo(() => {
     const composer = new EffectComposer(gl, {frameBufferType: THREE.HalfFloatType});
@@ -50,20 +50,21 @@ export const PostFX: React.FC<{focus: [number, number, number]; bokeh?: number; 
     const n8 = new N8AOPostPass(scene, camera, W, H);
     n8.configuration.aoRadius = 0.18; n8.configuration.distanceFalloff = 0.6; n8.configuration.intensity = ao;
     n8.configuration.halfRes = true; n8.configuration.depthAwareUpsampling = true; n8.setQualityMode('Medium');
-    composer.addPass(n8);
+    if (!debug.noAO) composer.addPass(n8);
     const dof = new DepthOfFieldEffect(camera, {worldFocusDistance: 2, worldFocusRange: focusRange, bokehScale: bokeh, resolutionScale: 0.5});
     dof.target = new THREE.Vector3(...focus);
     const bl = new BloomEffect({intensity: bloom, luminanceThreshold: 0.82, luminanceSmoothing: 0.2, mipmapBlur: true, radius: 0.7});
     const tm = new ToneMappingEffect({mode: ToneMappingMode.NEUTRAL});
     const vg = new VignetteEffect({offset: 0.32, darkness: 0.42});
-    composer.addPass(new EffectPass(camera, dof, bl, tm, vg));
+    composer.addPass(new EffectPass(camera, ...(debug.noDOF ? [] : [dof]), ...(debug.noBloom ? [] : [bl]), tm, vg));
     composer.addPass(new EffectPass(camera, new SMAAEffect()));
     return {composer, dof, n8, bl};
   }, [gl, scene, camera]);
   fx.dof.target!.set(...focus); fx.dof.bokehScale = bokeh; (fx.dof.cocMaterial as any).worldFocusRange = focusRange;
   fx.bl.intensity = bloom; fx.n8.configuration.intensity = ao;
   gl.toneMappingExposure = exposure;
-  useFrame(() => { fx.composer.render(); }, 1);
+  // 描き終わるまで待つ（gl.finish）。待たないと、重い場面で描きかけの画面（上だけ描けて下が黒い）が書き出されることがある
+  useFrame(() => { fx.composer.render(); gl.getContext().finish(); }, 1);
   return null;
 };
 
@@ -127,4 +128,12 @@ export const useHeartGeo = () => useMemo(() => { const g = new THREE.ExtrudeGeom
 export const lathe = (pts: [number, number][], seg = 48, smooth = 64) => {
   const c = new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y)));
   return new THREE.LatheGeometry(c.getPoints(smooth).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y)), seg);
+};
+
+/** 法線が0や NaN の頂点（形の点が重なったところ）を直す。そのままだと光の計算で NaN が出て、光のにじみ（Bloom）のぼかしで広がり、
+ *  画面の一部が真っ黒になる（2026-12-19 ニキビ回の黒フレームの原因）。ExtrudeGeometry・LatheGeometry を自作するときは必ず通す */
+export const fixNormals = (g: THREE.BufferGeometry, fallback = new THREE.Vector3(0, 0, 1)) => {
+  const n = g.attributes.normal as THREE.BufferAttribute; const v = new THREE.Vector3();
+  for (let i = 0; i < n.count; i++) { v.fromBufferAttribute(n, i); const l = v.length(); if (!(l > 1e-6) || !isFinite(l)) n.setXYZ(i, fallback.x, fallback.y, fallback.z); else if (Math.abs(l - 1) > 1e-3) { v.divideScalar(l); n.setXYZ(i, v.x, v.y, v.z); } }
+  n.needsUpdate = true; return g;
 };

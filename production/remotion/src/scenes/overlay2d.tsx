@@ -13,22 +13,23 @@ export const inContent = (x: number, y: number, mx = 0, my = 0) => ({
   x: Math.min(CONTENT.right - mx, Math.max(CONTENT.left + mx, x)), y: Math.min(CONTENT.bottom - my, Math.max(CONTENT.top + my, y)),
 });
 
-/** ラベル：色の札（48px）＋数字（96px）。x,y は札の中心 */
-export const BigLabel: React.FC<{x: number; y: number; text: string; value?: string; color: string; a?: number}> = ({x, y, text, value, color, a = 1}) => {
-  const p = inContent(x, y, 150, value ? 110 : 40);
+/** ラベル：色の札（60px）＋数字（110px）。x,y は札の中心。読みやすさの基準（2026-12-19）：札の文字は60px以上 */
+export const BigLabel: React.FC<{x: number; y: number; text: string; value?: string; color: string; a?: number; size?: number}> = ({x, y, text, value, color, a = 1, size = 60}) => {
+  const fs = Math.min(size, Math.floor(880 / Math.max(1, [...text].length)));
+  const p = inContent(x, y, Math.min(470, ([...text].length * fs) / 2 + 40), value ? 120 : 45);
   return (
     <div style={{position: 'absolute', left: p.x, top: p.y, transform: 'translate(-50%,-50%)', opacity: a, textAlign: 'center', fontFamily: FONT, fontWeight: 900}}>
-      <div style={{background: color, color: '#fff', fontSize: 48, padding: '10px 30px', borderRadius: 50, border: '5px solid #fff', boxShadow: '0 8px 20px rgba(0,0,0,.35)', whiteSpace: 'nowrap'}}>{text}</div>
-      {value ? <div style={{marginTop: 4, fontSize: 96, lineHeight: 1.05, color, WebkitTextStroke: '0px', textShadow: '0 0 0 #fff, -5px -5px 0 #fff, 5px -5px 0 #fff, -5px 5px 0 #fff, 5px 5px 0 #fff, 0 6px 14px rgba(0,0,0,.35)'}}>{value}</div> : null}
+      <div style={{background: color, color: '#fff', fontSize: fs, padding: '10px 32px', borderRadius: 60, border: '6px solid #fff', boxShadow: '0 8px 20px rgba(0,0,0,.35)', whiteSpace: 'nowrap'}}>{text}</div>
+      {value ? <div style={{marginTop: 4, fontSize: 110, lineHeight: 1.05, color, WebkitTextStroke: '0px', textShadow: '0 0 0 #fff, -5px -5px 0 #fff, 5px -5px 0 #fff, -5px 5px 0 #fff, 5px 5px 0 #fff, 0 6px 14px rgba(0,0,0,.35)'}}>{value}</div> : null}
     </div>
   );
 };
 
 /** 吹き出し：x,y は吹き出しの中心。tail はしっぽの向き（'down' | 'left' | 'right'） */
-export const Bubble2D: React.FC<{x: number; y: number; lines: string[]; k?: number; color?: string; size?: number; tail?: 'down' | 'left' | 'right' | 'none'; dark?: boolean}> = ({x, y, lines, k = 1, color = '#3a3f5a', size = 50, tail = 'down', dark = false}) => {
+export const Bubble2D: React.FC<{x: number; y: number; lines: string[]; k?: number; color?: string; size?: number; tail?: 'down' | 'left' | 'right' | 'none'; dark?: boolean}> = ({x, y, lines, k = 1, color = '#3a3f5a', size = 58, tail = 'down', dark = false}) => {
   if (k <= 0.01) return null;
   const longest = Math.max(...lines.map((l) => [...l].length));
-  const fs = Math.min(size, Math.floor(400 / Math.max(1, longest)) + 8);
+  const fs = Math.min(size, Math.floor(880 / Math.max(1, longest)));
   const w = longest * fs + 60, h = lines.length * fs * 1.25 + 40;
   const p = inContent(x, y, w / 2, h / 2 + 20);
   const bg = dark ? '#2c3047' : '#ffffff', fg = dark ? '#ffffff' : '#141414';

@@ -52,4 +52,5 @@ elif "--join" in sys.argv:
     n = int(sys.argv[sys.argv.index("--join") + 1])
     with open(f"{WORK}/parts.txt", "w") as f: f.writelines(f"file 'part{i}.mp4'\n" for i in range(1, n + 1))
     subprocess.run(f'ffmpeg -y -loglevel error -f concat -safe 0 -i "{WORK}/parts.txt" -c copy "{WORK}/video_noaudio.mp4"', shell=True, check=True)
+    short3d.repair_dark(WORK)  # 黒画面・描きかけのフレームを探して描き直す
     print(short3d.mux(WORK, OUT))

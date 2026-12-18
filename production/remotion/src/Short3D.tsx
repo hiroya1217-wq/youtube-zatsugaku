@@ -12,7 +12,7 @@ export type Line = {vis: string; text: string; t0: number; t1: number; pages: {t
 export type Span = {t0: number; t1: number; text?: string; expr?: string; y?: number; size?: number; color?: string};
 export type Short3DProps = {
   scene: string; duration: number; series: string; credit: string;
-  lines: Line[]; mascot: Span[]; telops: Span[]; notes: Span[]; next?: Span; amp?: number[];
+  lines: Line[]; mascot: Span[]; telops: Span[]; notes: Span[]; next?: Span; amp?: number[]; debug?: Record<string, boolean>;
 };
 
 const FONT = '"Noto Sans CJK JP", "Noto Sans JP", sans-serif';
@@ -108,7 +108,7 @@ export const Short3D: React.FC<Short3DProps> = (p) => {
   return (
     <AbsoluteFill style={{background: '#02030a'}}>
       <ThreeCanvas width={width} height={height} linear={false} shadows gl={{antialias: true, preserveDrawingBuffer: true}} dpr={1}>
-        <S.Scene t={t} cues={cues} amp={p.amp} />
+        <S.Scene t={t} cues={cues} amp={p.amp} debug={p.debug} />
       </ThreeCanvas>
       {S.Overlay ? <S.Overlay t={t} cues={cues} amp={p.amp} /> : null}
       <SeriesBand text={p.series} />
