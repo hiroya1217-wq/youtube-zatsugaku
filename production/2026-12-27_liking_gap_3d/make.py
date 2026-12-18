@@ -10,19 +10,19 @@ from lib import short3d
 WORK = os.path.abspath(os.path.join(HERE, "..", "output", "2026-12-27_liking_gap_3d"))
 OUT = os.path.abspath(os.path.join(HERE, "..", "output", "2026-12-27_心理学_ライキングギャップ_3D.mp4"))
 LINES = [
-    ("hook", "話したあとの「嫌われたかも」、|思い込みかもしれません。", None, 0.2),
-    ("name", "これ、ライキング・ギャップといいます。", None, 0.2),
-    ("head", "初対面で話したあと、|頭の中でひとり反省会、しませんか？", None, 0.25),
-    ("lab", "ある研究で、初対面の2人に5分ほど話してもらい、|相手への好意と、好かれたと思う度合いを聞くと、",
+    ("hook", "話したあとの|「嫌われたかも」、|思い込みかもしれません。", "話したあとの、嫌われたかも、思い込みかもしれません。", 0.2),
+    ("name", "これ、ライキング・|ギャップといいます。", "これ、ライキング・ギャップといいます。", 0.2),
+    ("head", "初対面で話したあと、|頭の中でひとり反省会、|しませんか？", None, 0.25),
+    ("lab", "ある研究で、初対面の2人に|5分ほど話してもらい、|相手への好意と、|好かれたと思う度合いを聞くと、",
      "ある研究で、初対面の二人に、五分ほど話してもらい、相手への好意と、好かれたと思う度合いを聞くと、", 0.15),
-    ("meter", "7段階で、相手の実際の好意は平均5.8。|本人の予想は5.2でした。",
+    ("meter", "7段階で、相手の実際の好意は|平均5.8。|本人の予想は5.2でした。",
      "七段階で、相手の実際の好意は、平均ごーてんはち。本人の予想は、ごーてんにでした。", 0.25),
-    ("signal", "反省で頭がいっぱいで、|相手の「好き」のサインを|見落とすと考えられています。", None, 0.2),
-    ("observer", "会話の映像を見た第三者には、|その好意がある程度見えていました。", None, 0.2),
-    ("months", "寮で暮らし始めた学生どうしでは、|このズレが数か月続いたことも。", None, 0.25),
+    ("signal", "反省で頭がいっぱいで、|相手の「好き」のサインを|見落とすと|考えられています。", None, 0.2),
+    ("observer", "会話の映像を見た第三者には、|その好意が|ある程度見えていました。", None, 0.2),
+    ("months", "寮で暮らし始めた|学生どうしでは、|このズレが数か月|続いたことも。", None, 0.25),
     ("flip", "だから「嫌われたかも」は、|いったん保留でいいかも。", None, 0.2),
-    ("askc", "最近の反省会、いつでした？", None, 0.2),
-    ("next", "次回も「心理学のなぜ？」で。", None, 0.6),
+    ("askc", "最近の反省会、|いつでした？", None, 0.2),
+    ("next", "次回も「心理学のなぜ？」。|長尺版も準備中です。", "次回も、心理学のなぜ。長尺版も準備中です。", 0.6),
 ]
 FPS = 30
 def amp_env(work, n):
@@ -42,11 +42,12 @@ else: tl = short3d.timeline(WORK, LINES, speed=1.05, gap=0.2)
 CREDIT = "音声：VOICEVOX:青山龍星　出典：Boothby et al. (2018), Psychological Science"
 short3d.props(WORK, tl, "likinggap", "心理学のなぜ？", CREDIT, mascot=False,
               telops=[("hook", "実は好かれてる？", 0.1, 3.2, 110), ("name", "ライキング・ギャップ", 0.3, None, 104)],
-              next_text="次回も「心理学のなぜ？」",
-              notes=[("head", "※イメージ"), ("lab", "※研究を再現したイメージ"), ("meter", "※高さは平均値の比"),
+              next_text="次回も「心理学のなぜ？」\n▶ 長尺は関連動画から",
+              notes=[("head", "※イメージ"), ("lab", "※研究を再現したイメージ"), ("meter", "※高さは平均値（0〜7）の比"),
                      ("signal", "※イメージ"), ("observer", "※イメージ"), ("months", "※イメージ")])
 p = json.load(open(f"{WORK}/props.json")); p["amp"] = amp_env(WORK, int(np.ceil(p["duration"] * FPS)) + 2)
 json.dump(p, open(f"{WORK}/props.json", "w"), ensure_ascii=False)
+subprocess.run(["node", os.path.join(short3d.REMOTION, "tools", "framecheck.mjs"), "likinggap", f"{WORK}/props.json"], cwd=short3d.REMOTION)
 print("duration", round(p["duration"], 2), {e["vis"]: (round(e["t0"], 2), round(e["t1"], 2)) for e in tl})
 if "--stills" in sys.argv: short3d.stills(WORK, [float(x) for x in sys.argv[sys.argv.index("--stills") + 1].split(",")])
 elif "--chunk" in sys.argv:

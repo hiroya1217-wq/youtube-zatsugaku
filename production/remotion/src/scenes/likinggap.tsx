@@ -12,126 +12,16 @@
  */
 import React, {useMemo} from 'react';
 import * as THREE from 'three';
-import {CameraRig, Pose, mix, ease, easeIO, ramp, lerp, lerp3, project, clamp01} from './common';
-import {Cues, SceneProps} from './index';
-import {NabeHQ, Expr, aimArmHQ} from './nabeHQ';
-import {Lightformers, PostFX, woodTex, plasterTex, textTex, useHeartGeo, lathe, rnd, Former} from './hq';
+import {CameraRig, ease, ramp, lerp, lerp3, project, clamp01} from './common';
+import {SceneProps} from './index';
+import {NabeHQ} from './nabeHQ';
+import {Lightformers, PostFX, woodTex, plasterTex, textTex, texCanvas, useHeartGeo, lathe, rnd, Former} from './hq';
+import {BigLabel, Bubble2D, SetDip, inContent} from './overlay2d';
 
-type V3 = [number, number, number];
-const N: V3 = [-0.58, 0, 0.05], F: V3 = [0.58, 0, 0.05];
-const LAB: V3 = [40, 0, 0], HEAD: V3 = [0, 0, -40], DORM: V3 = [40, 0, -30];
-const ACT = 5.82, PER = 5.17; // 研究1a の平均（7段階）
-const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const cue = (c: Cues, k: string) => c[k] ?? {t0: 0, t1: 0};
-const ampAt = (amp: number[] | undefined, t: number) => (amp ? amp[Math.min(amp.length - 1, Math.max(0, Math.round(t * 30)))] ?? 0 : 0);
-const chat = (t: number, ph: number) => Math.max(0, Math.sin(t * 11 + ph) * 0.5 + Math.sin(t * 7.3 + ph * 2) * 0.4); // 会話のふりの口パク
-
-type Char = {pos: V3; rotY: number; face: Expr; talk: number; armL?: THREE.Vector3 | null; armR?: THREE.Vector3 | null; headYaw?: number; headPitch?: number; walk?: number; walkPhase?: number; lean?: number; jump?: number; scale?: number; vis?: boolean};
-type State = {set: 'cafe' | 'head' | 'lab' | 'meter' | 'months'; cam: Pose; focus: V3; bokeh: number; nabe: Char; friend: Char; observer?: Char;
-  cloud: number; hearts: number; heartsGlow: number; heartReach: number; pop: number; meters: number; minis: number; clock: number; cards: number; fill: number; months: number; flash: number; vf: number};
-
-export const state = (t: number, c: Cues, amp?: number[]): State => {
-  const h = cue(c, 'hook'), nm = cue(c, 'name'), hd = cue(c, 'head'), lb = cue(c, 'lab'), mt = cue(c, 'meter'), sg = cue(c, 'signal'),
-    ob = cue(c, 'observer'), mo = cue(c, 'months'), fl = cue(c, 'flip'), ak = cue(c, 'askc'), nx = cue(c, 'next');
-  const a = ampAt(amp, t);
-  const toF = Math.PI / 2 - 0.55, toN = -Math.PI / 2 + 0.55; // 向かい合いつつ、少しカメラの方へ
-  const nabe: Char = {pos: N, rotY: toF, face: 'normal', talk: chat(t, 0) * (Math.sin(t * 1.3) > 0 ? 1 : 0.1)};
-  const friend: Char = {pos: F, rotY: toN, face: 'joy', talk: chat(t, 2) * (Math.sin(t * 1.3) <= 0 ? 1 : 0.1)};
-  let set: State['set'] = 'cafe';
-  const HOOK_A: Pose = {pos: [0.7, 1.4, 5.2], target: [0, 0.66, 0], fov: 40};
-  let cam: Pose = HOOK_A; let focus: V3 = add(N, [0, 0.8, 0]); let bokeh = 3;
-  let cloud = 0, hearts = 0, heartsGlow = 0.6, heartReach = 0, pop = 0, meters = 0, minis = 0, clock = 0, cards = 0, fill = 0, months = 0, flash = 0, vf = 0;
-  let observer: Char | undefined;
-  const MED: Pose = {pos: add(N, [Math.sin(0.6) * 3.0, 0.95, Math.cos(0.6) * 3.0]), target: add(N, [0, 0.52, 0]), fov: 40};
-  const CLOSE: Pose = {pos: add(N, [0.07, 0.8, 1.5]), target: add(N, [0, 0.625, 0]), fov: 40};
-  const UNDER: Pose = {pos: add(N, [1.2, 0.95, 2.7]), target: add(N, [0.05, 0.6, 0]), fov: 40};
-
-  if (t < nm.t0) { // 冒頭：2本のメーター（到達点）
-    meters = 1; const k = easeIO(ramp(t, 0.6, h.t1));
-    cam = mix(HOOK_A, {pos: [0.45, 1.2, 3.9], target: [0, 0.86, 0], fov: 40}, k);
-    nabe.headPitch = -0.3 * k; nabe.headYaw = 0.35 * k; nabe.face = k > 0.5 ? 'surprise' : 'normal';
-    focus = [0, 1.1, 0];
-  } else if (t < hd.t0) { // 名前：テーブルのまわりを回る
-    const k = easeIO(ramp(t, nm.t0, nm.t1)); const ang = lerp(0.35, -0.95, k); const R = 3.0;
-    cam = {pos: [Math.sin(ang) * R, 1.25 + 0.3 * k, Math.cos(ang) * R], target: [0, 0.85, 0], fov: 38}; focus = [0, 0.8, 0]; meters = 1 - ramp(t, nm.t0, nm.t0 + 0.6);
-  } else if (t < hd.t0 + 1.6) { // 話したあと：友だちが手を振って去り、なべちゃんこはうつむく
-    const k = ramp(t, hd.t0, hd.t0 + 1.6);
-    friend.pos = [F[0] + 1.2 * ease(ramp(t, hd.t0 + 0.4, hd.t0 + 1.6)), 0, F[2] + 0.3 * k]; friend.rotY = k > 0.25 ? 1.2 : toN; friend.walk = k > 0.25 ? 1 : 0; friend.walkPhase = t * 9;
-    friend.armR = k < 0.3 ? new THREE.Vector3(0.5 + 0.3 * Math.sin(t * 12), 1, 0.3) : null; friend.talk = 0;
-    nabe.face = k > 0.35 ? 'down' : 'joy'; nabe.headPitch = 0.35 * ease(ramp(k, 0.3, 0.7)); nabe.talk = 0; nabe.rotY = lerp(toF, 0.6, ease(k));
-    cloud = ease(ramp(k, 0.45, 1));
-    cam = MED; focus = add(N, [0, 0.8, 0]);
-  } else if (t < hd.t0 + 2.75) { // 頭の中へ入る
-    const k = easeIO(ramp(t, hd.t0 + 1.6, hd.t0 + 2.75));
-    nabe.face = 'down'; nabe.headPitch = 0.35; nabe.rotY = 0.6; nabe.talk = 0; friend.pos = [F[0] + 1.2, 0, F[2] + 0.3]; friend.rotY = 1.2; cloud = 1;
-    const head = add(N, [0.0, 0.79, 0]); const into: V3 = [head[0] + Math.sin(0.6) * 0.1, head[1] + 0.02, head[2] + Math.cos(0.6) * 0.1];
-    cam = mix(MED, {pos: into, target: head, fov: 60}, k);
-    focus = head; bokeh = 1.5; flash = ramp(t, hd.t0 + 2.35, hd.t0 + 2.75);
-  } else if (t < lb.t0) { // 反省会議室：小さななべちゃんこが倍々に増える
-    set = 'head'; const k = ramp(t, hd.t0 + 2.75, hd.t1);
-    flash = 1 - ramp(t, hd.t0 + 2.75, hd.t0 + 3.1);
-    minis = t - (hd.t0 + 2.75);
-    const ang = lerp(0.9, 0.2, easeIO(k));
-    cam = {pos: add(HEAD, [Math.sin(ang) * 2.5, lerp(1.9, 1.45, k), Math.cos(ang) * 2.5]), target: add(HEAD, [0, 0.38, 0]), fov: 44}; focus = add(HEAD, [0, 0.4, 0.3]); bokeh = 2.5;
-  } else if (t < mt.t0) { // 実験：2人が5分話す → 質問の札
-    set = 'lab';
-    const n2: V3 = add(LAB, [-0.5, 0, 0]), f2: V3 = add(LAB, [0.5, 0, 0]);
-    nabe.pos = n2; friend.pos = f2; nabe.face = 'normal'; friend.face = 'normal';
-    clock = ramp(t, lb.t0 + 0.4, lb.t0 + 3.6); cards = ease(ramp(t, lb.t0 + 3.8, lb.t0 + 4.4));
-    if (cards > 0) { nabe.talk = 0; friend.talk = 0; nabe.face = 'think'; friend.face = 'think'; nabe.headPitch = -0.3; friend.headPitch = -0.3; nabe.rotY = 0.5; friend.rotY = -0.5;
-      nabe.armR = new THREE.Vector3(-0.35, 0.6, 1); friend.armL = new THREE.Vector3(0.35, 0.6, 1); }
-    const k = easeIO(ramp(t, lb.t0, lb.t1));
-    cam = cards > 0 ? mix({pos: add(LAB, [0.0, 1.2, 4.0]), target: add(LAB, [0, 0.95, 0]), fov: 42}, {pos: add(LAB, [0.0, 1.15, 3.6]), target: add(LAB, [0, 0.98, 0]), fov: 42}, ramp(t, lb.t0 + 3.8, lb.t1))
-      : mix({pos: add(LAB, [-1.6, 1.0, 2.3]), target: add(LAB, [0.2, 0.9, -0.3]), fov: 40}, {pos: add(LAB, [-0.9, 1.05, 2.6]), target: add(LAB, [0.3, 0.95, -0.4]), fov: 40}, k);
-    focus = add(LAB, [0, 0.9, 0]);
-  } else if (t < sg.t0) { // 7段階のメーター
-    set = 'meter'; fill = easeIO(ramp(t, mt.t0 + 0.2, mt.t0 + 3.2));
-    const base = add(LAB, [0, 0, -6]); nabe.pos = add(base, [0, 0, 1.2]); nabe.rotY = 0; nabe.face = fill > 0.6 ? 'surprise' : 'normal'; nabe.headPitch = -0.55; nabe.talk = 0;
-    nabe.armR = aimArmHQ(nabe.pos, 0, add(base, [0.7, 3.5, 0]), 1, 1);
-    const k = easeIO(ramp(t, mt.t0 + 3.0, mt.t1 - 0.5));
-    cam = mix({pos: add(base, [0.6, 0.35, 2.6]), target: add(base, [0, 1.9, 0]), fov: 48}, {pos: add(base, [0.15, 2.4, 9.2]), target: add(base, [0, 2.05, 0]), fov: 36}, k);
-    focus = k < 0.3 ? add(nabe.pos, [0, 0.8, 0]) : add(base, [0, 2, 0]); bokeh = lerp(3.5, 1.2, k);
-  } else if (t < ob.t0) { // 好きのサイン：友だちから出るハートが、うつむくなべちゃんこに届かない
-    cloud = 1; hearts = t - sg.t0; nabe.face = 'down'; nabe.headPitch = 0.38; nabe.talk = 0; friend.face = 'joy'; friend.talk = chat(t, 1);
-    friend.armL = new THREE.Vector3(-0.6, 0.2, 0.8);
-    const mid = sg.t0 + 3.0;
-    cam = t < mid ? mix({pos: [-0.25, 0.88, 1.55], target: add(F, [0, 0.66, 0]), fov: 40}, {pos: [-0.15, 0.86, 1.35], target: add(F, [0, 0.66, 0]), fov: 40}, ramp(t, sg.t0, mid))
-      : mix(UNDER, {pos: add(N, [1.0, 0.92, 2.4]), target: add(N, [0.05, 0.62, 0]), fov: 40}, ramp(t, mid, ob.t0));
-    focus = t < mid ? add(F, [0, 0.8, 0]) : add(N, [0, 0.85, 0]); bokeh = 3.5; heartsGlow = 0.5;
-  } else if (t < mo.t0) { // 第三者には見えている
-    cloud = 1; hearts = t - sg.t0; nabe.face = 'down'; nabe.headPitch = 0.38; nabe.talk = 0; friend.face = 'joy'; friend.talk = chat(t, 1); heartsGlow = 1.6;
-    friend.armL = new THREE.Vector3(-0.6, 0.2, 0.8);
-    observer = {pos: [0.15, 0, 2.15], rotY: Math.PI, face: 'surprise', talk: 0, headPitch: 0.05, armR: new THREE.Vector3(-0.2, 0.4, 1), armL: new THREE.Vector3(0.2, 0.4, 1)};
-    const mid = ob.t0 + 2.4;
-    if (t < mid) { const k = easeIO(ramp(t, ob.t0, mid)); cam = mix({pos: [1.3, 2.4, 5.6], target: [0, 0.55, 0.7], fov: 40}, {pos: [0.9, 1.6, 4.7], target: [0, 0.6, 0.6], fov: 40}, k); focus = [0.15, 0.9, 2.15]; bokeh = 2.2; }
-    else { vf = 1; cam = {pos: [-0.02, 0.98, 1.72], target: [0, 0.92, 0], fov: lerp(46, 40, ramp(t, mid, mo.t0))}; focus = [0, 0.9, 0]; bokeh = 1.2; }
-  } else if (t < fl.t0) { // 数か月
-    set = 'months'; months = ramp(t, mo.t0 + 0.3, mo.t1 - 0.3);
-    nabe.pos = add(DORM, [-0.55, 0, 0.6]); friend.pos = add(DORM, [0.55, 0, 0.6]); nabe.rotY = 0.35; friend.rotY = -0.35; nabe.face = 'trouble'; friend.face = 'joy'; nabe.talk = 0; friend.talk = 0;
-    const k = easeIO(ramp(t, mo.t0, mo.t1));
-    cam = {pos: add(DORM, [lerp(-1.0, 0.9, k), 1.35, 4.6]), target: add(DORM, [0, 0.95, -0.4]), fov: 42}; focus = add(DORM, [0, 1.2, -0.3]); bokeh = 1.6;
-  } else if (t < ak.t0) { // 反転：反省の雲がはじけて、ハートが届く
-    const pk = ramp(t, fl.t0 + 0.4, fl.t0 + 1.0); pop = pk; cloud = 1 - (pk > 0 ? 1 : 0);
-    hearts = t - sg.t0; heartReach = ease(ramp(t, fl.t0 + 0.9, fl.t0 + 2.4));
-    nabe.face = pk < 0.2 ? 'down' : pk < 1 ? 'surprise' : 'joy'; nabe.headPitch = pk < 0.2 ? 0.38 : -0.05; nabe.jump = 0.05 * Math.max(0, Math.sin(ramp(t, fl.t0 + 1.0, fl.t0 + 1.5) * Math.PI));
-    nabe.talk = 0; friend.face = 'joy'; friend.talk = 0;
-    const k = easeIO(ramp(t, fl.t0, fl.t1));
-    cam = t < fl.t0 + 2.6 ? mix(UNDER, {pos: add(N, [0.95, 0.9, 2.5]), target: add(N, [0.08, 0.6, 0]), fov: 40}, ramp(t, fl.t0, fl.t0 + 2.6))
-      : mix({pos: [0.15, 1.0, 3.6], target: [0, 0.62, 0], fov: 40}, {pos: add(N, [0.8, 0.88, 2.2]), target: add(N, [0.1, 0.6, 0]), fov: 40}, easeIO(ramp(t, fl.t0 + 2.6, fl.t1))); focus = add(N, [0, 0.85, 0]); bokeh = 2.8;
-  } else if (t < nx.t0) { // 問いかけ：なべちゃんこがこちらを向く
-    const k = easeIO(ramp(t, ak.t0, ak.t0 + 0.8));
-    nabe.rotY = lerp(toF, 0.05, k); nabe.face = 'think'; nabe.talk = a; nabe.armR = new THREE.Vector3(-0.4, 0.55, 1); nabe.headYaw = 0; nabe.headPitch = -0.05;
-    friend.face = 'joy'; friend.talk = 0;
-    cam = mix({pos: add(N, [0.8, 0.88, 2.2]), target: add(N, [0.1, 0.6, 0]), fov: 40}, CLOSE, k); focus = add(N, [0, 0.86, 0.1]); bokeh = 3.2;
-  } else { // 次回：手を振って、冒頭の絵に戻る
-    const k = easeIO(ramp(t, nx.t0 + 1.0, nx.t1));
-    nabe.rotY = lerp(0.05, toF, ease(ramp(t, nx.t1 - 1.6, nx.t1))); nabe.face = 'joy'; nabe.talk = a;
-    nabe.armL = k < 0.7 ? new THREE.Vector3(-(0.45 + 0.35 * Math.sin(t * 9)), 1, 0.25) : null;
-    friend.face = 'joy'; meters = ease(ramp(t, nx.t1 - 1.4, nx.t1 - 0.3));
-    cam = mix(CLOSE, HOOK_A, k); focus = add(N, [0, 0.8, 0]); bokeh = lerp(3.2, 3, k);
-  }
-  return {set, cam, focus, bokeh, nabe, friend, observer, cloud, hearts, heartsGlow, heartReach, pop, meters, minis, clock, cards, fill, months, flash, vf};
-};
+import {state, State, Char, V3, N, F, LAB, HEAD, DORM, MBASE, ACT, PER, TRIPOD, add, chat} from './likinggap_state';
+export {state};
+// 色分け：予想＝青、実際＝ピンク（ラベル・液体・吹き出しの枠で同じ色を使う）
+export const C_PER = '#1F6FEB', C_ACT = '#E5306F';
 
 /* ---------------- 部品 ---------------- */
 const M = {
@@ -188,14 +78,6 @@ const Hearts: React.FC<{tt: number; glow: number; reach: number}> = ({tt, glow, 
     out.push(<mesh key={i} geometry={geo} material={m} position={p} rotation={[0, Math.PI / 2 * 0.3, 0.2 * Math.sin(tt * 3 + i)]} scale={0.07 * (0.8 + 0.4 * Math.sin(i)) * (glow > 1 ? 1.25 : 1)} />);
   }
   return <>{out}</>;
-};
-
-/** 吹き出しの板（カメラの方を向くように少し回す） */
-const Bubble: React.FC<{text: string[]; pos: V3; w: number; k: number; rotY?: number; tail?: boolean; bg?: string; fg?: string}> = ({text, pos, w, k, rotY = 0, tail = true, bg, fg}) => {
-  const tex = textTex(text.join('/') + (bg ?? ''), text, {w: 1024, h: 512, size: text.length > 1 ? 112 : 130, tail, bg, fg});
-  const mat = useMemo(() => new THREE.MeshBasicMaterial({map: tex, transparent: true, toneMapped: false, depthWrite: false}), [tex]);
-  if (k <= 0) return null;
-  return <mesh position={pos} rotation={[0, rotY, 0]} scale={[w * k, w * 0.5 * k, 1]} material={mat}><planeGeometry args={[1, 1]} /></mesh>;
 };
 
 /* ---------------- 場所 ---------------- */
@@ -261,8 +143,8 @@ const Cafe: React.FC<{s: State; t: number}> = ({s, t}) => {
         {leaves.map((l, i) => <mesh key={i} position={l.p} rotation={[0.3, l.ry, l.rz]} scale={[l.s, l.s * 0.22, l.s * 0.5]} material={leaf} castShadow><sphereGeometry args={[1, 16, 10]} /></mesh>)}
       </group>
       {/* 第三者の三脚カメラ */}
-      {s.observer ? (
-        <group position={[0, 0, 1.78]}>
+      {s.chars.some((c) => c.id === 'observer') ? (
+        <group position={TRIPOD} rotation={[0, Math.atan2(-TRIPOD[0], -TRIPOD[2]) + Math.PI, 0]}>
           {[0, 1, 2].map((i) => { const a = i * 2.1; return <mesh key={i} position={[Math.sin(a) * 0.12, 0.4, Math.cos(a) * 0.12]} rotation={[Math.cos(a) * 0.28, 0, -Math.sin(a) * 0.28]} material={iron} castShadow><cylinderGeometry args={[0.008, 0.008, 0.85, 8]} /></mesh>; })}
           <mesh position={[0, 0.88, 0]} material={iron} castShadow><boxGeometry args={[0.16, 0.11, 0.12]} /></mesh>
           <mesh position={[0, 0.88, -0.09]} rotation={[Math.PI / 2, 0, 0]} material={iron}><cylinderGeometry args={[0.04, 0.045, 0.08, 24]} /></mesh>
@@ -271,24 +153,25 @@ const Cafe: React.FC<{s: State; t: number}> = ({s, t}) => {
       ) : null}
       {s.meters > 0 ? (
         <group scale={[1, s.meters, 1]} position={[0, 0, 0]}>
-          <Meter pos={[-0.17, 1.08, -0.05]} value={PER} color="#7fb3ff" h={0.52} r={0.06} fill={1} />
-          <Meter pos={[0.17, 1.08, -0.05]} value={ACT} color="#ff7fa4" h={0.52} r={0.06} fill={1} />
+          <Meter pos={[-0.17, 1.08, -0.05]} value={PER} color="#4C8DF6" h={0.52} r={0.06} fill={1} />
+          <Meter pos={[0.17, 1.08, -0.05]} value={ACT} color="#F2558A" h={0.52} r={0.06} fill={1} />
         </group>
       ) : null}
     </group>
   );
 };
 
+// 席の角度（0 がカメラ側。カメラ側 ±40° は空ける）。埋まる順は左右に広がるように
+const SEATS = [0, 1, -1, 2, -2, 3, -3, 4].map((k) => Math.PI + k * 0.62);
 const HeadRoom: React.FC<{s: State; t: number}> = ({s, t}) => {
   const floor = useMemo(() => new THREE.MeshPhysicalMaterial({map: woodTex('hfloor', [150, 96, 70], 7, [3, 3]), roughness: 0.55, clearcoat: 0.25}), []);
-  const dome = useMemo(() => new THREE.MeshStandardMaterial({color: '#f1d6a4', roughness: 0.85, side: THREE.BackSide}), []);
+  const dome = useMemo(() => new THREE.MeshStandardMaterial({color: '#f6e2bd', roughness: 0.85, side: THREE.BackSide}), []);
   const top = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#8a5a3a', roughness: 0.4, clearcoat: 0.7}), []);
   const paper = useMemo(() => new THREE.MeshStandardMaterial({color: '#fbf7ee', roughness: 0.9}), []);
   const lamp = useMemo(() => new THREE.MeshBasicMaterial({color: new THREE.Color('#ffd79a').multiplyScalar(3), toneMapped: false}), []);
   const eyeWin = useMemo(() => new THREE.MeshBasicMaterial({color: new THREE.Color('#bfe0ff').multiplyScalar(1.6), toneMapped: false}), []);
   // 小さななべちゃんこ：1→2→4→8（0.55秒ごとに倍）
   const n = s.minis < 0.25 ? 1 : s.minis < 0.8 ? 2 : s.minis < 1.35 ? 4 : 8;
-  const words = [['話しすぎた？'], ['変なこと', '言ったかも'], ['つまらな', 'かった？'], ['あの返し…'], ['笑い方', '変だった？'], ['しゃべり', 'すぎた…'], ['目、合わせ', 'すぎた？'], ['嫌われた', 'かも']];
   return (
     <group position={HEAD}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} material={floor} receiveShadow><circleGeometry args={[3.2, 64]} /></mesh>
@@ -296,18 +179,18 @@ const HeadRoom: React.FC<{s: State; t: number}> = ({s, t}) => {
       {/* 目の窓（外の光） */}
       {[-1, 1].map((sd) => <mesh key={sd} position={[sd * 0.9, 1.4, 3.05]} rotation={[0, Math.PI, 0]} material={eyeWin}><circleGeometry args={[0.5, 40]} /></mesh>)}
       <mesh position={[0, 2.6, 0]} material={lamp}><sphereGeometry args={[0.12, 20, 14]} /></mesh>
-      <pointLight position={[0, 2.4, 0]} intensity={3} distance={7} decay={1.4} color="#ffd59a" castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024} />
-      <mesh position={[0, 0.3, 0]} material={top} castShadow receiveShadow><cylinderGeometry args={[0.62, 0.55, 0.06, 64]} /></mesh>
+      <pointLight position={[0, 2.4, 0]} intensity={4.5} distance={8} decay={1.2} color="#ffe0b0" />
+      <mesh position={[0, 0.3, 0]} material={top} castShadow receiveShadow><cylinderGeometry args={[0.72, 0.64, 0.06, 64]} /></mesh>
       <mesh position={[0, 0.14, 0]} material={top} castShadow><cylinderGeometry args={[0.06, 0.12, 0.28, 24]} /></mesh>
       {Array.from({length: 7}, (_, i) => <mesh key={i} position={[Math.sin(i * 1.3) * 0.25, 0.335 + i * 0.004, Math.cos(i * 1.3) * 0.25]} rotation={[-Math.PI / 2, 0, i * 0.7]} material={paper}><planeGeometry args={[0.16, 0.22]} /></mesh>)}
       {Array.from({length: n}, (_, i) => {
         const born = i === 0 ? 0 : i < 2 ? 0.25 : i < 4 ? 0.8 : 1.35; const pk = ease(ramp(s.minis, born, born + 0.3));
-        const a = (i / n) * Math.PI * 2 + 0.4; const R = 0.95; const p: V3 = [Math.sin(a) * R, 0, Math.cos(a) * R];
+        // 席は8つで固定（増えても、いる子の位置は動かない）。前（カメラ側）の席は空けて、全員の顔が見えるようにする
+        const a = SEATS[i]; const R = 1.05; const p: V3 = [Math.sin(a) * R, 0, Math.cos(a) * R];
         return (
           <group key={i}>
-            <NabeHQ position={p} rotY={a + Math.PI} scale={0.62 * pk} face={i % 3 === 0 ? 'trouble' : 'down'} headPitch={0.3} talk={chat(t, i) * 0.6} t={t} blinkSeed={i}
+            <NabeHQ position={p} rotY={a + Math.PI} scale={0.72 * pk} face={i % 3 === 0 ? 'trouble' : 'down'} headPitch={0.3} talk={chat(t, i) * 0.6} t={t} blinkSeed={i}
               armR={new THREE.Vector3(-0.3, 0.5 + 0.2 * Math.sin(t * 5 + i), 1)} />
-            <Bubble text={words[i]} pos={[p[0] * 1.1, 0.92 + (i % 2) * 0.1, p[2] * 1.1]} w={0.44} k={ease(ramp(s.minis, born + 0.15, born + 0.4))} rotY={Math.atan2(Math.sin(0.55), Math.cos(0.55))} />
           </group>
         );
       })}
@@ -321,7 +204,10 @@ const Lab: React.FC<{s: State; t: number; meterSet: boolean}> = ({s, t, meterSet
   const white = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#ffffff', roughness: 0.3, clearcoat: 0.6}), []);
   const dark = useMemo(() => new THREE.MeshStandardMaterial({color: '#2b2f3a', roughness: 0.4, metalness: 0.5}), []);
   const red = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#e8424f', roughness: 0.3, clearcoat: 1}), []);
-  const face = useMemo(() => new THREE.MeshBasicMaterial({map: textTex('clockface', ['5分'], {w: 512, h: 512, bg: '#fffdf6', fg: '#2a2a2a', size: 120, radius: 256}), toneMapped: false}), []);
+  const face = useMemo(() => new THREE.MeshBasicMaterial({map: texCanvas('clockface2', 512, 512, (c) => {
+    c.fillStyle = '#fffdf6'; c.beginPath(); c.arc(256, 256, 256, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#2a2a2a'; c.lineCap = 'round';
+    for (let i = 0; i < 60; i++) { const a = (i / 60) * Math.PI * 2, L = i % 5 ? 18 : 42; c.lineWidth = i % 5 ? 5 : 12; c.beginPath(); c.moveTo(256 + Math.sin(a) * 236, 256 - Math.cos(a) * 236); c.lineTo(256 + Math.sin(a) * (236 - L), 256 - Math.cos(a) * (236 - L)); c.stroke(); }
+  }), toneMapped: false}), []);
   const base = add(LAB, [0, 0, -6]);
   return (
     <group>
@@ -339,11 +225,9 @@ const Lab: React.FC<{s: State; t: number; meterSet: boolean}> = ({s, t, meterSet
           {/* 経過した扇形 */}
           {s.clock > 0.002 ? <mesh position={[0, 0, 0.036]} rotation={[0, 0, Math.PI / 2]} scale={[-1, 1, 1]}><circleGeometry args={[0.37, 64, 0, s.clock * Math.PI * 2]} /><meshBasicMaterial color="#ffd0d4" transparent opacity={0.7} toneMapped={false} /></mesh> : null}
         </group>
-        <Bubble text={['相手を', 'どれくらい好き？']} pos={add(LAB, [-0.4, 1.3, 0.05])} w={0.66} k={s.cards} tail bg="#ffffff" />
-        <Bubble text={['どれくらい', '好かれたと思う？']} pos={add(LAB, [0.4, 1.3, 0.05])} w={0.66} k={ease(ramp(s.cards, 0.3, 1))} tail bg="#ffffff" />
       </>) : (<>
-        <Meter pos={add(base, [-0.75, 0, 0])} value={PER} color="#7fb3ff" h={3.6} r={0.42} fill={s.fill} />
-        <Meter pos={add(base, [0.75, 0, 0])} value={ACT} color="#ff7fa4" h={3.6} r={0.42} fill={s.fill} />
+        <Meter pos={add(base, [-0.75, 0, 0])} value={PER} color="#4C8DF6" h={3.6} r={0.42} fill={s.fill} />
+        <Meter pos={add(base, [0.75, 0, 0])} value={ACT} color="#F2558A" h={3.6} r={0.42} fill={s.fill} />
       </>)}
     </group>
   );
@@ -373,8 +257,8 @@ const Dorm: React.FC<{s: State; t: number}> = ({s, t}) => {
         {page < 2 ? <group position={[0, 0.36, 0.03]} rotation={[-ease(flipK) * Math.PI * 0.95, 0, 0]}><mesh position={[0, -0.36, 0]} material={pm[page]}><planeGeometry args={[0.72, 0.72]} /></mesh><mesh position={[0, -0.36, -0.002]} rotation={[0, Math.PI, 0]}><planeGeometry args={[0.72, 0.72]} /><meshStandardMaterial color="#f3ede0" roughness={0.9} /></mesh></group> : null}
         {[-0.2, 0, 0.2].map((x) => <mesh key={x} position={[x, 0.4, 0.035]} rotation={[0, Math.PI / 2, 0]} material={ring}><torusGeometry args={[0.025, 0.006, 6, 16]} /></mesh>)}
       </group>
-      <Meter pos={[-0.25, 0.0, -1.3]} value={PER} color="#7fb3ff" h={1.05} r={0.1} fill={1} />
-      <Meter pos={[0.25, 0.0, -1.3]} value={ACT} color="#ff7fa4" h={1.05} r={0.1} fill={1} />
+      <Meter pos={[-0.25, 0.0, -1.3]} value={PER} color="#4C8DF6" h={1.05} r={0.1} fill={1} />
+      <Meter pos={[0.25, 0.0, -1.3]} value={ACT} color="#F2558A" h={1.05} r={0.1} fill={1} />
     </group>
   );
 };
@@ -386,82 +270,106 @@ const FORMERS: Former[] = [
   {pos: [0, 1.4, 7], size: [6, 2], color: '#ffffff', k: 0.7, lookAt: [0, 1, 0]},
 ];
 
+// 場所ごとの明るさ（静止画の平均の明るさがそろうように合わせた）
+const LIGHT: Record<State['set'], {key: number; hemi: number; env: number; bg: string; base: string}> = {
+  cafe: {key: 2.6, hemi: 0.35, env: 0.7, bg: '#efe2d4', base: '#4a3d36'},
+  head: {key: 1.9, hemi: 0.55, env: 0.8, bg: '#5a4030', base: '#4a3a30'},
+  lab: {key: 2.9, hemi: 0.5, env: 0.85, bg: '#eef2f5', base: '#55555a'},
+  meter: {key: 3.2, hemi: 0.6, env: 0.95, bg: '#eef2f5', base: '#55555a'},
+  months: {key: 3.6, hemi: 0.75, env: 1.15, bg: '#eef3f6', base: '#555250'},
+};
 export const Scene: React.FC<SceneProps> = ({t, cues, amp}) => {
   const s = state(t, cues, amp);
-  const keyTarget = s.set === 'cafe' ? [0, 0.5, 0] : s.set === 'head' ? HEAD : s.set === 'months' ? DORM : s.set === 'meter' ? add(LAB, [0, 1.5, -6]) : LAB;
-  const keyPos: V3 = add(keyTarget as V3, s.set === 'meter' ? [-4, 7, 5] : [-3.2, 4.5, 3.2]);
-  const shadowBox = s.set === 'meter' ? 4.5 : 2.6;
-  const bg = s.set === 'head' ? '#2b1d18' : s.set === 'lab' || s.set === 'meter' ? '#e6ecf1' : '#efe2d4';
-  const nb = s.nabe, fr = s.friend;
+  const L = LIGHT[s.set];
+  const keyTarget: V3 = s.set === 'cafe' ? [0, 0.5, 0] : s.set === 'head' ? HEAD : s.set === 'months' ? DORM : s.set === 'meter' ? add(MBASE, [0, 1.5, 0]) : LAB;
+  const keyPos: V3 = add(keyTarget, s.set === 'meter' ? [-4, 7, 5] : [-3.2, 4.5, 3.2]);
+  const shadowBox = s.set === 'meter' ? 4.5 : 2.8;
+  const ch = (id: Char['id']) => s.chars.find((c) => c.id === id);
+  const draw = (c: Char | undefined, seed: number) => c ? <NabeHQ key={c.id} look={c.id} position={c.pos} rotY={c.rotY} face={c.face} talk={c.talk} armL={c.armL} armR={c.armR}
+    headYaw={c.headYaw} headPitch={c.headPitch} walk={c.walk} walkPhase={c.walkPhase} jump={c.jump} scale={c.scale} t={t} blinkSeed={seed} /> : null;
   return (
     <>
       <CameraRig pose={s.cam} />
-      <color attach="background" args={[bg]} />
-      <Lightformers formers={FORMERS} base={s.set === 'head' ? '#2a1d16' : '#4a3d36'} intensity={s.set === 'head' ? 0.35 : 0.7} />
-      <hemisphereLight args={['#fff5ec', '#8a6b5a', s.set === 'head' ? 0.12 : 0.35]} />
-      <directionalLight position={keyPos} intensity={s.set === 'head' ? 0.5 : 2.6} color="#fff0de" castShadow
+      <color attach="background" args={[L.bg]} />
+      <Lightformers formers={FORMERS} base={L.base} intensity={L.env} />
+      <hemisphereLight args={['#fff5ec', '#8a6b5a', L.hemi]} />
+      <directionalLight position={keyPos} intensity={L.key} color="#fff0de" castShadow
         shadow-mapSize-width={2048} shadow-mapSize-height={2048} shadow-camera-left={-shadowBox} shadow-camera-right={shadowBox} shadow-camera-top={shadowBox} shadow-camera-bottom={-shadowBox}
         shadow-camera-near={0.5} shadow-camera-far={30} shadow-bias={-0.0003} shadow-normalBias={0.02} shadow-radius={4}>
-        <object3D attach="target" position={keyTarget as V3} />
+        <object3D attach="target" position={keyTarget} />
       </directionalLight>
-      <directionalLight position={add(keyTarget as V3, [3, 2.5, -3])} intensity={0.9} color="#ffd6e6" />
+      <directionalLight position={add(keyTarget, [3, 2.5, -3])} intensity={0.9} color="#ffd6e6" />
+      <directionalLight position={add(keyTarget, [0.5, 2, 6])} intensity={0.45} color="#ffffff" />
       {s.set === 'cafe' ? (<>
         <Cafe s={s} t={t} />
         <Cloud pos={add(N, [0.05, 1.32, 0])} k={s.cloud} pop={s.pop} t={t} />
-        {s.cloud > 0.6 && s.hearts <= 0 ? <Bubble text={['話しすぎた？']} pos={add(N, [0.05, 1.32, 0.16])} w={0.42} k={ease(ramp(s.cloud, 0.6, 1))} tail={false} bg="#e9ebf5" fg="#3a3f5a" rotY={0.6} /> : null}
         <Hearts tt={s.hearts} glow={s.heartsGlow} reach={s.heartReach} />
-        <NabeHQ look="nabe" position={nb.pos} rotY={nb.rotY} face={nb.face} talk={nb.talk} armL={nb.armL} armR={nb.armR} headYaw={nb.headYaw} headPitch={nb.headPitch} walk={nb.walk} walkPhase={nb.walkPhase} jump={nb.jump} t={t} />
-        <NabeHQ look="friend" position={fr.pos} rotY={fr.rotY} face={fr.face} talk={fr.talk} armL={fr.armL} armR={fr.armR} headPitch={fr.headPitch} walk={fr.walk} walkPhase={fr.walkPhase} t={t} blinkSeed={2} />
-        {s.observer ? <NabeHQ look="observer" position={s.observer.pos} rotY={s.observer.rotY} face={s.observer.face} armL={s.observer.armL} armR={s.observer.armR} headPitch={s.observer.headPitch} t={t} blinkSeed={4} /> : null}
+        {draw(ch('nabe'), 0)}{draw(ch('friend'), 2)}{draw(ch('observer'), 4)}
       </>) : null}
       {s.set === 'head' ? <HeadRoom s={s} t={t} /> : null}
       {s.set === 'lab' || s.set === 'meter' ? (<>
         <Lab s={s} t={t} meterSet={s.set === 'meter'} />
-        <NabeHQ look="nabe" position={nb.pos} rotY={nb.rotY} face={nb.face} talk={nb.talk} armL={nb.armL} armR={nb.armR} headPitch={nb.headPitch} t={t} />
-        {s.set === 'lab' ? <NabeHQ look="friend" position={fr.pos} rotY={fr.rotY} face={fr.face} talk={fr.talk} armL={fr.armL} armR={fr.armR} headPitch={fr.headPitch} t={t} blinkSeed={2} /> : null}
+        {draw(ch('nabe'), 0)}{draw(ch('friend'), 2)}
       </>) : null}
       {s.set === 'months' ? (<>
         <Dorm s={s} t={t} />
-        <NabeHQ look="nabe" position={nb.pos} rotY={nb.rotY} face={nb.face} t={t} />
-        <NabeHQ look="friend" position={fr.pos} rotY={fr.rotY} face={fr.face} t={t} blinkSeed={2} />
+        {draw(ch('nabe'), 0)}{draw(ch('friend'), 2)}
       </>) : null}
-      <PostFX focus={s.focus} bokeh={s.bokeh} focusRange={s.set === 'meter' ? 2.5 : 0.7} bloom={s.set === 'head' ? 0.6 : 0.4} ao={2.0} />
+      <PostFX focus={s.focus} bokeh={s.bokeh} focusRange={s.set === 'meter' ? 2.5 : 0.7} bloom={s.set === 'head' ? 0.45 : 0.35} ao={1.8} />
     </>
   );
 };
 
-/* ---------------- 2Dの重ね（3D座標に合わせたラベル） ---------------- */
+/* ---------------- 2Dの重ね（読ませる文字はすべてここ。内容の帯 y 460〜1100 に収める） ---------------- */
+const WORRY = [['話しすぎた？'], ['変なこと', '言ったかも'], ['つまらな', 'かった？'], ['あの返し…'], ['笑い方', '変だった？'], ['しゃべり', 'すぎた…'], ['目、合わせ', 'すぎた？'], ['嫌われた', 'かも']];
 const FONT = '"Noto Sans CJK JP", "Noto Sans JP", sans-serif';
-const Label: React.FC<{x: number; y: number; text: string; sub?: string; color: string; a?: number}> = ({x, y, text, sub, color, a = 1}) => (
-  <div style={{position: 'absolute', left: x, top: y, transform: 'translate(-50%,-50%)', opacity: a, textAlign: 'center', fontFamily: FONT, fontWeight: 900}}>
-    <div style={{background: color, color: '#fff', fontSize: 34, padding: '8px 22px', borderRadius: 40, boxShadow: '0 6px 16px rgba(0,0,0,.3)', whiteSpace: 'nowrap'}}>{text}</div>
-    {sub ? <div style={{marginTop: 6, fontSize: 62, color: '#fff', textShadow: '0 0 10px rgba(0,0,0,.6), 0 3px 6px rgba(0,0,0,.6)'}}>{sub}</div> : null}
-  </div>
-);
 export const Overlay: React.FC<SceneProps> = ({t, cues, amp}) => {
   const s = state(t, cues, amp); const out: JSX.Element[] = [];
-  const lbl = (p: V3, text: string, color: string, sub?: string, a = 1, dy = 0) => { const q = project(s.cam, p); if (q && q.y > 230 && q.y < 1120) out.push(<Label key={text + (sub ?? '')} x={Math.min(900, Math.max(180, q.x))} y={q.y + dy} text={text} sub={sub} color={color} a={a} />); };
-  if (s.set === 'cafe' && s.meters > 0.6 && t < (cues['name']?.t0 ?? 0)) {
-    const k = clamp01((t - 0.3) / 0.4);
-    lbl([-0.17, 1.02, -0.05], '予想', '#3d7bd9', undefined, k); lbl([0.17, 1.02, -0.05], '実際', '#e0457b', undefined, k);
+  // 場所が変わる時刻（白のディップを入れる）
+  const changes = useMemo(() => { const r: number[] = []; let prev = ''; const end = Math.max(...Object.values(cues).map((c) => c.t1));
+    for (let f = 0; f < end * 30; f++) { const x = state(f / 30, cues, amp).set; if (prev && x !== prev && !(prev === 'cafe' && x === 'head')) r.push(f / 30); prev = x; } return r; }, [cues]);
+  const P = (v: V3) => project(s.cam, v);
+  if (s.set === 'cafe' && s.meters > 0.6) {
+    const k = clamp01((s.meters - 0.6) / 0.4) * (t < 0.3 ? clamp01(t / 0.3) : 1);
+    const a = P([-0.17, 1.34, -0.05]), b = P([0.17, 1.34, -0.05]);
+    if (a && b) { out.push(<BigLabel key="lp" x={a.x - 150} y={a.y} text="予想" color={C_PER} a={k} />); out.push(<BigLabel key="la" x={b.x + 150} y={b.y} text="実際" color={C_ACT} a={k} />); }
   }
+  if (s.set === 'cafe' && s.cloud > 0.6 && s.hearts <= 0) { const q = P(add(N, [0.05, 1.32, 0])); if (q) out.push(<Bubble2D key="cb" x={q.x + 120} y={q.y} lines={['話しすぎた？']} k={ease(ramp(s.cloud, 0.6, 1))} tail="left" />); }
+  if (s.set === 'head') {
+    // 4つの枠に、増えるたびに新しい心配ごとを出す
+    const n = s.minis < 0.25 ? 1 : s.minis < 0.8 ? 2 : s.minis < 1.35 ? 4 : 8; const slots = [[300, 560], [780, 560], [300, 820], [780, 820]];
+    for (let i = 0; i < Math.min(4, n); i++) {
+      const born = i === 0 ? 0.1 : i < 2 ? 0.35 : 0.9; const w = n === 8 ? WORRY[4 + i] : WORRY[i];
+      out.push(<Bubble2D key={'w' + i + n} x={slots[i][0]} y={slots[i][1]} lines={w} k={ease(ramp(s.minis, n === 8 ? 1.45 + i * 0.08 : born, (n === 8 ? 1.45 + i * 0.08 : born) + 0.25))} tail="down" dark={n === 8} color={n === 8 ? '#14213D' : '#3a3f5a'} />);
+    }
+  }
+  if (s.set === 'lab' && s.cards > 0) {
+    const a = P(add(LAB, [-0.5, 1.15, 0])), b = P(add(LAB, [0.5, 1.15, 0]));
+    if (a) out.push(<Bubble2D key="c1" x={Math.min(a.x, 400)} y={a.y - 120} lines={['相手を', 'どれくらい好き？']} k={s.cards} color={C_ACT} />);
+    if (b) out.push(<Bubble2D key="c2" x={Math.max(b.x, 680)} y={b.y - 120} lines={['どれくらい', '好かれたと思う？']} k={ease(ramp(s.cards, 0.3, 1))} color={C_PER} />);
+  }
+  if (s.set === 'lab' && s.shot === 'clock') { const q = P(add(LAB, [0, 2.0, -1.85])); if (q) out.push(<BigLabel key="clk" x={q.x} y={q.y + 330} text="約5分の会話" color="#14213D" />); }
   if (s.set === 'meter') {
-    const base = add(LAB, [0, 0, -6]); const k = clamp01((s.fill - 0.85) / 0.15);
-    lbl(add(base, [-0.75, 3.95, 0]), '本人の予想', '#3d7bd9', k > 0 ? `平均${(PER).toFixed(1)}` : undefined, 1, -30);
-    lbl(add(base, [0.75, 3.95, 0]), '相手の実際の好意', '#e0457b', k > 0 ? `平均${(ACT).toFixed(1)}` : undefined, 1, -30);
-    for (const v of [1, 4, 7]) { const q = project(s.cam, add(base, [1.35, (v / 7) * 3.6, 0])); if (q && q.y > 230 && q.y < 1120) out.push(<div key={'tk' + v} style={{position: 'absolute', left: q.x, top: q.y - 22, fontFamily: FONT, fontWeight: 900, fontSize: 36, color: '#4a5260'}}>{v}</div>); }
-    const q = project(s.cam, add(base, [1.35, 4.15, 0])); if (q && q.y > 230) out.push(<div key="sc" style={{position: 'absolute', left: q.x - 30, top: q.y - 30, fontFamily: FONT, fontWeight: 700, fontSize: 28, color: '#4a5260'}}>7段階</div>);
+    const k = clamp01((s.fill - 0.8) / 0.2);
+    const a = P(add(MBASE, [-0.75, (PER / 7) * 3.6, 0])), b = P(add(MBASE, [0.75, (ACT / 7) * 3.6, 0]));
+    if (a && b && s.shot !== 'mlow') {
+      out.push(<BigLabel key="mp" x={a.x - 40} y={a.y - 150} text="本人の予想" value={k > 0 ? `平均${PER.toFixed(1)}` : undefined} color={C_PER} a={Math.max(0.0001, k)} />);
+      out.push(<BigLabel key="ma" x={b.x + 40} y={b.y - 150} text="相手の実際の好意" value={k > 0 ? `平均${ACT.toFixed(1)}` : undefined} color={C_ACT} a={Math.max(0.0001, k)} />);
+    }
+    if (s.shot !== 'mlow') for (const v of [1, 7]) { const q = P(add(MBASE, [1.4, (v / 7) * 3.6, 0])); if (q && q.y > 480 && q.y < 1090) out.push(<div key={'tk' + v} style={{position: 'absolute', left: Math.min(980, q.x), top: q.y - 30, fontFamily: FONT, fontWeight: 900, fontSize: 52, color: '#2b3340', textShadow: '0 0 6px #fff, 0 0 12px #fff'}}>{v}</div>); }
   }
-  if (s.set === 'months') { lbl(add(DORM, [-0.25, 1.25, -1.3]), '予想', '#3d7bd9'); lbl(add(DORM, [0.25, 1.25, -1.3]), '実際', '#e0457b', undefined, 1, -40); }
+  if (s.set === 'months') { const a = P(add(DORM, [-0.25, 0.75, -1.3])), b = P(add(DORM, [0.25, 0.75, -1.3]));
+    if (a && b && s.shot === 'dorm') { out.push(<BigLabel key="dp" x={a.x - 140} y={a.y} text="予想" color={C_PER} />); out.push(<BigLabel key="da" x={b.x + 140} y={b.y} text="実際" color={C_ACT} />); } }
   if (s.vf > 0) {
     const C = '#ffffff'; const B = (st: React.CSSProperties) => <div style={{position: 'absolute', width: 90, height: 90, ...st}} />;
     out.push(<div key="vf" style={{position: 'absolute', inset: 0}}>
-      {B({left: 80, top: 330, borderLeft: `8px solid ${C}`, borderTop: `8px solid ${C}`})}{B({right: 80, top: 330, borderRight: `8px solid ${C}`, borderTop: `8px solid ${C}`})}
-      {B({left: 80, top: 1040, borderLeft: `8px solid ${C}`, borderBottom: `8px solid ${C}`})}{B({right: 80, top: 1040, borderRight: `8px solid ${C}`, borderBottom: `8px solid ${C}`})}
-      <div style={{position: 'absolute', left: 120, top: 380, fontFamily: FONT, fontWeight: 900, fontSize: 40, color: '#fff', display: 'flex', alignItems: 'center', gap: 12, textShadow: '0 2px 6px rgba(0,0,0,.6)'}}>
-        <span style={{width: 26, height: 26, borderRadius: 13, background: '#ff3b3b', opacity: Math.floor(t * 2) % 2 ? 1 : 0.3}} />REC</div>
+      {B({left: 70, top: 460, borderLeft: `8px solid ${C}`, borderTop: `8px solid ${C}`})}{B({right: 70, top: 460, borderRight: `8px solid ${C}`, borderTop: `8px solid ${C}`})}
+      {B({left: 70, top: 1010, borderLeft: `8px solid ${C}`, borderBottom: `8px solid ${C}`})}{B({right: 70, top: 1010, borderRight: `8px solid ${C}`, borderBottom: `8px solid ${C}`})}
+      <div style={{position: 'absolute', left: 110, top: 495, fontFamily: FONT, fontWeight: 900, fontSize: 44, color: '#fff', display: 'flex', alignItems: 'center', gap: 12, textShadow: '0 2px 6px rgba(0,0,0,.7)'}}>
+        <span style={{width: 28, height: 28, borderRadius: 14, background: '#ff3b3b', opacity: Math.floor(t * 2) % 2 ? 1 : 0.3}} />第三者の目</div>
     </div>);
   }
+  out.push(<SetDip key="dip" t={t} changes={changes} />);
   if (s.flash > 0) out.push(<div key="fl" style={{position: 'absolute', inset: 0, background: '#fff8ee', opacity: s.flash}} />);
   return <>{out}</>;
 };

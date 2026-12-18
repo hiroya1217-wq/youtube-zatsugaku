@@ -48,6 +48,10 @@ python3 production/2026-12-22_animal_hearts/make.py   # 長尺。output/2026-12-
 - 2026-12-22 生成分から、なべちゃんこを入れる（右下常駐＋上下の揺れ、サムネは右側）。長尺は `longform.build(..., mascot_plan=..., card_pos=...)`、右下（1920×1080で x>1680, y>780）は図解に何も置かない
 - 投稿は自動で行わない
 
+## 量産型に見せないためのルール
+
+[`ORIGINALITY.md`](ORIGINALITY.md)：固定するのはシリーズの約束まで。各回の問い・3Dの見せ場・出典・前回と変えた点を台本に残す。
+
 ## 3D場面Shorts（Remotion＋Three.js）
 
 作り方・型・画面の安全域は [`3D_SHORTS.md`](3D_SHORTS.md) にまとめた。

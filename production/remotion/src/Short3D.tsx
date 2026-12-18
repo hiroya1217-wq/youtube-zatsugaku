@@ -34,9 +34,12 @@ export const LAYOUT = {
   telopY: 340,            // 大きいテロップ（注記の下）
   subBottom: 1310,        // 字幕の下端
   mascot: {h: 300, right: 140, bottom: 1660, amp: 6, period: 2}, // なべちゃんこ（右下、上下に揺れる）
-  nextY: 1060,            // 次回予告の帯
-  creditY: 1600,
+  nextY: 985,             // 次回予告の帯（2段目は長尺誘導。字幕の帯より上）
+  creditY: 1328,          // 出典・音声クレジット（字幕の帯のすぐ下。Shortsの下部の表示に隠れない高さ）
+  // 2D の重ね（ラベル・吹き出し）を置いてよい範囲。シリーズ名・テロップ・字幕・クレジットと重ならない
+  content: {top: 460, bottom: 1100, left: 60, right: 1020},
 };
+// 画面の帯の割りふり（上から）：シリーズ名 104〜196 ／ 注記 208〜245 ／ テロップ 265〜420 ／ 内容 460〜1100 ／ 次回予告 975〜1135 ／ 字幕 1140〜1310 ／ クレジット 1328〜1362
 
 const SeriesBand: React.FC<{text: string}> = ({text}) => (
   <div style={{position: 'absolute', top: LAYOUT.seriesY - 46, width: '100%', display: 'flex', justifyContent: 'center'}}>
@@ -47,9 +50,12 @@ const SeriesBand: React.FC<{text: string}> = ({text}) => (
 const Telop: React.FC<{s: Span; t: number}> = ({s, t}) => {
   const a = fade(t, s.t0, s.t1, 0.15);
   const k = interpolate(t - s.t0, [0, 0.18, 0.3], [0.6, 1.12, 1], {extrapolateRight: 'clamp'});
+  // 1行に収まらないときは小さくする（テロップは折り返さない）
+  const wide = [...(s.text ?? '')].reduce((w, c) => w + (c.charCodeAt(0) < 256 ? 0.56 : 1), 0);
+  const size = Math.min(s.size ?? 108, Math.floor(940 / Math.max(1, wide)));
   return (
-    <div style={{position: 'absolute', top: (s.y ?? LAYOUT.telopY) - (s.size ?? 108) * 0.7, width: '100%', textAlign: 'center', opacity: a, transform: `scale(${k})`}}>
-      <span style={{fontFamily: FONT, fontWeight: 900, fontSize: s.size ?? 108, color: s.color ?? YEL, ...stroke(14)}}>{s.text}</span>
+    <div style={{position: 'absolute', top: (s.y ?? LAYOUT.telopY) - size * 0.7, width: '100%', textAlign: 'center', opacity: a, transform: `scale(${k})`, whiteSpace: 'nowrap'}}>
+      <span style={{fontFamily: FONT, fontWeight: 900, fontSize: size, color: s.color ?? YEL, ...stroke(14)}}>{s.text}</span>
     </div>
   );
 };
@@ -79,12 +85,17 @@ const Mascot: React.FC<{spans: Span[]; t: number}> = ({spans, t}) => {
 
 const NextBand: React.FC<{s: Span; t: number}> = ({s, t}) => {
   if (t < s.t0) return null;
+  const [main, sub] = (s.text ?? '').split('\n');
   const x = interpolate(t - s.t0, [0, 0.35], [1080, 0], {extrapolateRight: 'clamp'});
-  return (
-    <div style={{position: 'absolute', top: LAYOUT.nextY - 60, width: '100%', display: 'flex', justifyContent: 'center', transform: `translateX(${x}px)`}}>
-      <div style={{background: '#E8424F', color: '#fff', fontFamily: FONT, fontWeight: 900, fontSize: 52, padding: '18px 48px', borderRadius: 70, boxShadow: '0 6px 18px rgba(0,0,0,.4)'}}>{s.text}</div>
+  const x2 = interpolate(t - s.t0, [0.5, 0.85], [1080, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  return (<>
+    <div style={{position: 'absolute', top: LAYOUT.nextY - 45, width: '100%', display: 'flex', justifyContent: 'center', transform: `translateX(${x}px)`}}>
+      <div style={{background: '#E8424F', color: '#fff', fontFamily: FONT, fontWeight: 900, fontSize: 50, padding: '14px 44px', borderRadius: 70, boxShadow: '0 6px 18px rgba(0,0,0,.4)'}}>{main}</div>
     </div>
-  );
+    {sub ? <div style={{position: 'absolute', top: LAYOUT.nextY + 58, width: '100%', display: 'flex', justifyContent: 'center', transform: `translateX(${x2}px)`}}>
+      <div style={{background: '#14213D', color: '#FFD646', fontFamily: FONT, fontWeight: 900, fontSize: 40, padding: '8px 34px', borderRadius: 50, boxShadow: '0 6px 18px rgba(0,0,0,.4)'}}>{sub}</div>
+    </div> : null}
+  </>);
 };
 
 export const Short3D: React.FC<Short3DProps> = (p) => {
@@ -108,7 +119,10 @@ export const Short3D: React.FC<Short3DProps> = (p) => {
       <Subtitle lines={p.lines} t={t} />
       {p.next ? <NextBand s={p.next} t={t} /> : null}
       <Mascot spans={p.mascot} t={t} />
-      <div style={{position: 'absolute', top: LAYOUT.creditY, left: 50, fontFamily: FONT, fontWeight: 700, fontSize: 26, color: '#d8d8d8', ...stroke(4)}}>{p.credit}</div>
+      {/* 出典・音声クレジット：常に表示。字幕の帯の下に、うすい黒の帯で（2Dのなべちゃんこがいるときは左に寄せる） */}
+      <div style={{position: 'absolute', top: LAYOUT.creditY, left: 0, right: p.mascot.length ? 360 : 0, display: 'flex', justifyContent: p.mascot.length ? 'flex-start' : 'center', paddingLeft: p.mascot.length ? 40 : 0}}>
+        <div style={{background: 'rgba(0,0,0,.45)', color: '#f2f2f2', fontFamily: FONT, fontWeight: 700, fontSize: 24, padding: '5px 16px', borderRadius: 10, maxWidth: p.mascot.length ? 660 : 1000, lineHeight: 1.3}}>{p.credit}</div>
+      </div>
     </AbsoluteFill>
   );
 };

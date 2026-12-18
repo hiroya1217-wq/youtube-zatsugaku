@@ -54,7 +54,7 @@ export const PostFX: React.FC<{focus: [number, number, number]; bokeh?: number; 
     const dof = new DepthOfFieldEffect(camera, {worldFocusDistance: 2, worldFocusRange: focusRange, bokehScale: bokeh, resolutionScale: 0.5});
     dof.target = new THREE.Vector3(...focus);
     const bl = new BloomEffect({intensity: bloom, luminanceThreshold: 0.82, luminanceSmoothing: 0.2, mipmapBlur: true, radius: 0.7});
-    const tm = new ToneMappingEffect({mode: ToneMappingMode.AGX});
+    const tm = new ToneMappingEffect({mode: ToneMappingMode.NEUTRAL});
     const vg = new VignetteEffect({offset: 0.32, darkness: 0.42});
     composer.addPass(new EffectPass(camera, dof, bl, tm, vg));
     composer.addPass(new EffectPass(camera, new SMAAEffect()));

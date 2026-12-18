@@ -48,6 +48,10 @@ def props(work, tl, scene, series, credit, mascot=None, telops=(), next_text=Non
         else: pg = wrapsub.pages(e["text"])
         tot = sum(len(x) for x in pg); t0 = e["t0"]; span = e["t1"] - 0.05 - e["t0"]; pages = []
         for x in pg: t1 = t0 + span * len(x) / tot; pages.append(dict(t0=t0, t1=t1, text=x)); t0 = t1
+        for x in pg:  # 字幕1行が長すぎると文字が小さくなる。15字（全角）を超えたら知らせる
+            for row in x.split("\\N"):
+                wd = sum(0.56 if ord(ch) < 256 else 1 for ch in row)
+                if wd > 15.2: print(f"[字幕] 1行が長い（{wd:.1f}字）: {row}")
         L.append(dict(vis=e["vis"], text=e["text"].replace("|", ""), t0=e["t0"], t1=e["t1"], pages=pages))
     first = {e["vis"]: e for e in reversed(tl)}
     # mascot=False：2Dのなべちゃんこを出さない（3Dのなべちゃんこが場面の中にいるとき）
