@@ -9,6 +9,7 @@ import * as tongue3d from './tongue3d';
 import * as nabetest from './nabetest';
 import * as tongue3dv2 from './tongue3dv2';
 import * as likinggap from './likinggap';
+import * as acne from './acne';
 /** 場面ごとの時間の目印：台本の行（vis）→ その行の開始・終了秒 */
 export type Cues = Record<string, {t0: number; t1: number}>;
 export type SceneProps = {t: number; cues: Cues; amp?: number[]};
@@ -25,4 +26,5 @@ export const SCENES: Record<string, SceneDef> = {
   nabetest: {Scene: nabetest.Scene},
   tongue3dv2: {Scene: tongue3dv2.Scene, Overlay: tongue3dv2.Overlay},
   likinggap: {Scene: likinggap.Scene, Overlay: likinggap.Overlay},
+  acne: {Scene: acne.Scene, Overlay: acne.Overlay},
 };
