@@ -5,6 +5,7 @@
   vis "D:name" → diag/name.png をゆっくりズーム
 マスコット：mascot_plan(entry) → (表情, "small"|"big") を渡すと、なべちゃんこを重ねる（lib/mascot.py）。
 card_pos=(x, y) で章カードの文字位置を指定（大きいマスコットと重ならないよう左に寄せる）。card_loop で章カードの背景ループを固定できる。
+series="…" でシリーズ名の帯を左上に常時表示。progress=True で章ラベルに「●●●○○○ 3/9」の進捗を付ける（intro/outro 以外の章を数える）。
 """
 import json, os, subprocess, wave, numpy as np
 from . import wrapsub
@@ -25,12 +26,14 @@ Style: Sub,Noto Sans CJK JP Black,58,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000
 Style: Chap,Noto Sans CJK JP Black,40,&H0046D6FF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,4,0,7,50,50,36,1
 Style: Card,Noto Sans CJK JP Black,120,&H0046D6FF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,8,3,5,50,50,50,1
 Style: Small,Noto Sans CJK JP,26,&H00D0D0D0,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,0,9,40,40,30,1
+Style: Series,Noto Sans CJK JP Black,38,&H0034160E,&H00FFFFFF,&H0046D6FF,&H0046D6FF,0,0,0,0,100,100,0,0,3,12,0,7,52,52,34,1
+Style: Chap2,Noto Sans CJK JP Black,38,&H0046D6FF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,4,0,7,50,50,104,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
 
-def build(work, loop_for_seg, credit, loop_notes=None, out_mp4=None, mascot_plan=None, card_pos=None, card_loop=None):
+def build(work, loop_for_seg, credit, loop_notes=None, out_mp4=None, mascot_plan=None, card_pos=None, card_loop=None, series=None, progress=False):
     """work: フォルダ（timeline.json, voice.wav, loops/, diag/ を含む）。loop_for_seg(seg) → ループ名。"""
     loop_notes = loop_notes or {}
     tl = json.load(open(os.path.join(work, "timeline.json"))); TOTAL = tl[-1]["t1"]
@@ -60,8 +63,9 @@ def build(work, loop_for_seg, credit, loop_notes=None, out_mp4=None, mascot_plan
     ev = [f"Dialogue: 0,{ts(0)},{ts(TOTAL)},Small,,0,0,0,,{credit}"]
     for e in tl:
         if e["kind"] == "card":
-            pos = f"\\an5\\pos({card_pos[0]},{card_pos[1]})\\fs100" if card_pos else ""
             title = e["title"].replace("　", "\\N", 1) if card_pos else e["title"]
+            longest = max(len(x) for x in title.split("\\N"))
+            pos = f"\\an5\\pos({card_pos[0]},{card_pos[1]})\\fs{min(100, int(1250 / max(1, longest)))}" if card_pos else ""
             ev.append(f"Dialogue: 1,{ts(e['t0'])},{ts(e['t1'])},Card,,0,0,0,,{{\\fad(250,250){pos}}}{title}")
         else:
             pg = wrapsub.pages(e["text"]); tot = sum(len(x) for x in pg); t0 = e["t0"]; span = e["t1"] - 0.05 - e["t0"]
@@ -71,7 +75,14 @@ def build(work, loop_for_seg, credit, loop_notes=None, out_mp4=None, mascot_plan
     for e in tl:
         if e["seg"] in ("intro", "outro"): continue
         s = segs.setdefault(e["seg"], [e["title"], e["t1"], e["t1"]]); s[1] = min(s[1], e["t0"] if e["kind"] == "line" else e["t1"]); s[2] = max(s[2], e["t1"])
-    for k, (title, a, b) in segs.items(): ev.append(f"Dialogue: 0,{ts(a)},{ts(b)},Chap,,0,0,0,,{title}")
+    keys = list(segs)
+    for i, (k, (title, a, b)) in enumerate(segs.items()):
+        label = title
+        if progress:
+            dots = "{\\c&H46D6FF&}" + "●" * (i + 1) + "{\\c&H909090&}" + "○" * (len(keys) - i - 1)
+            label = f"{dots}{{\\c&HFFFFFF&}} {i + 1}/{len(keys)}　{{\\c&H46D6FF&}}{title}"
+        ev.append(f"Dialogue: 0,{ts(a)},{ts(b)},{'Chap2' if series else 'Chap'},,0,0,0,,{label}")
+    if series: ev.append(f"Dialogue: 2,{ts(0)},{ts(TOTAL)},Series,,0,0,0,,{series}")
     for s in shots:
         if s["src"][0] == "loop" and s["src"][1] in loop_notes:
             ev.append(f"Dialogue: 0,{ts(s['t0'])},{ts(s['t1'])},Small,,0,0,70,,{loop_notes[s['src'][1]]}")
@@ -103,7 +114,9 @@ def build(work, loop_for_seg, credit, loop_notes=None, out_mp4=None, mascot_plan
                 if r: plan.append((e["t0"], e["t1"], r[0], r[1]))
         ins, fg = mascot.filter_graph(plan, (1920, 1080), first_input=2, src="[0:v]", dst="[mv]")
         open(os.path.join(work, "filter.txt"), "w").write(fg + f";\n[mv]ass={work}/subs.ass[v]")
-        run(f'ffmpeg -y -loglevel error -i "{work}/video_noaudio.mp4" -i "{work}/mix.wav" {ins} -filter_complex_script "{work}/filter.txt" -map "[v]" -map 1:a -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -ar 48000 -af loudnorm=I=-14:TP=-1.5 -shortest -movflags +faststart "{out_mp4}"')
+        from .short3d import loudnorm_filter  # 2パスで -14 LUFS にそろえる
+        af = loudnorm_filter(os.path.join(work, "mix.wav"))
+        run(f'ffmpeg -y -loglevel error -i "{work}/video_noaudio.mp4" -i "{work}/mix.wav" {ins} -filter_complex_script "{work}/filter.txt" -map "[v]" -map 1:a -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -ar 48000 -af "{af}" -shortest -movflags +faststart "{out_mp4}"')
     return shots
 
 def chapters(work):
