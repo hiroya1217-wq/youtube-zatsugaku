@@ -50,6 +50,8 @@ python3 production/2026-12-22_animal_hearts/make.py   # 長尺。output/2026-12-
 
 ## 3D場面Shorts（Remotion＋Three.js）
 
+作り方・型・画面の安全域は [`3D_SHORTS.md`](3D_SHORTS.md) にまとめた。
+
 説明対象だけを3Dで動かし、なべちゃんこ・字幕・シリーズ名は2Dで重ねるShortsのテンプレート（2026-12-17〜）。
 
 | 場所 | 中身 |

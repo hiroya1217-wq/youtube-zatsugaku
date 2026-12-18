@@ -62,6 +62,15 @@ def moon(out):
         d.arc(box, 200, 380, fill=(165, 165, 165), width=max(1, int(r / 8)))
     img.filter(ImageFilter.GaussianBlur(0.8)).save(out, quality=92)
 
+def sun(out):
+    """太陽の表面のイメージ図（粒状の模様と明るさのむら）"""
+    n1, n2 = noise(21, octaves=7, base=16), noise(22, octaves=4, base=4)
+    v = 0.55 * n1 + 0.45 * n2
+    r = 255 * np.ones_like(v); g = 105 + 95 * v; b = 15 + 45 * v ** 2
+    spots = np.clip((noise(23, octaves=3, base=6) - 0.78) * 6, 0, 1)   # 黒点っぽいむら
+    img = np.stack([r, g, b], -1) * (1 - 0.6 * spots[..., None])
+    Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(out, quality=92)
+
 if __name__ == "__main__":
     import sys
     earth(sys.argv[1] if len(sys.argv) > 1 else "earth.jpg"); moon(sys.argv[2] if len(sys.argv) > 2 else "moon.jpg")

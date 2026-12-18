@@ -4,6 +4,7 @@ import * as spotlight from './spotlight';
 import * as truth from './truth';
 import * as truth3d from './truth3d';
 import * as exposure from './exposure';
+import * as sun109 from './sun109';
 /** 場面ごとの時間の目印：台本の行（vis）→ その行の開始・終了秒 */
 export type Cues = Record<string, {t0: number; t1: number}>;
 export type SceneDef = {Scene: React.FC<{t: number; cues: Cues}>; Overlay?: React.FC<{t: number; cues: Cues}>};
@@ -14,4 +15,5 @@ export const SCENES: Record<string, SceneDef> = {
   truth: {Scene: truth.Scene, Overlay: truth.Overlay},
   truth3d: {Scene: truth3d.Scene, Overlay: truth3d.Overlay},
   exposure: {Scene: exposure.Scene, Overlay: exposure.Overlay},
+  sun109: {Scene: sun109.Scene, Overlay: sun109.Overlay},
 };

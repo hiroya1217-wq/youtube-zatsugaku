@@ -28,7 +28,7 @@ def prepare_public(textures=()):
     from . import textures as tx
     for k in textures:
         dst = f"{pub}/textures/{k}.jpg"
-        if k in ("earth", "moon"):  # 球に巻く地図は自作（NASA の Earth (B)／Moon は写真で地図ではない）
+        if k in ("earth", "moon", "sun"):  # 球に巻く地図は自作（NASA の Earth (B)／Moon は写真で地図ではない）
             getattr(tx, k)(dst); continue
         if not os.path.exists(dst):
             im = Image.open(os.path.join(NASA, TEXTURES[k])).convert("RGB"); im.thumbnail((2048, 1024), Image.LANCZOS); im.save(dst, quality=90)

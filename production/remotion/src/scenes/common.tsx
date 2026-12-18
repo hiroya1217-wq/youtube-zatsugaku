@@ -15,7 +15,7 @@ export const mix = (a: Pose, b: Pose, k: number): Pose => ({pos: lerp3(a.pos, b.
 
 /** 3D場面と2Dの重ねで同じカメラを使うためのもの */
 export const makeCamera = (p: Pose) => {
-  const c = new THREE.PerspectiveCamera(p.fov, W / H, 0.05, 5000);
+  const c = new THREE.PerspectiveCamera(p.fov, W / H, 0.05, 40000);
   c.position.set(...p.pos); c.lookAt(new THREE.Vector3(...p.target)); c.updateProjectionMatrix(); c.updateMatrixWorld();
   return c;
 };
@@ -29,13 +29,13 @@ export const project = (p: Pose, v: [number, number, number]) => {
 export const CameraRig: React.FC<{pose: Pose}> = ({pose}) => {
   const {camera} = useThree();
   const cam = camera as THREE.PerspectiveCamera;
-  cam.fov = pose.fov; cam.near = 0.05; cam.far = 5000; cam.aspect = W / H;
+  cam.fov = pose.fov; cam.near = 0.05; cam.far = 40000; cam.aspect = W / H;
   cam.position.set(...pose.pos); cam.lookAt(new THREE.Vector3(...pose.target)); cam.updateProjectionMatrix();
   return null;
 };
 
 /** 乱数の種を固定した星空（毎フレーム同じ並び） */
-export const Stars: React.FC<{n?: number; opacity?: number}> = ({n = 2500, opacity = 1}) => {
+export const Stars: React.FC<{n?: number; opacity?: number; center?: [number, number, number]}> = ({n = 2500, opacity = 1, center = [0, 0, 0]}) => {
   const geo = useMemo(() => {
     let s = 12345; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     const pos = new Float32Array(n * 3);
@@ -45,5 +45,5 @@ export const Stars: React.FC<{n?: number; opacity?: number}> = ({n = 2500, opaci
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); return g;
   }, [n]);
-  return <points geometry={geo}><pointsMaterial color="#ffffff" size={2.2} sizeAttenuation={false} transparent opacity={opacity} depthWrite={false} /></points>;
+  return <points geometry={geo} position={center}><pointsMaterial color="#ffffff" size={2.2} sizeAttenuation={false} transparent opacity={opacity} depthWrite={false} /></points>;
 };
