@@ -85,7 +85,7 @@ def diagrams():
     os.makedirs(f"{WORK}/diag", exist_ok=True)
     # タイトル
     im, d = canvas("myth")
-    T(d, 760, 330, "9割が信じてる", 110, WHITE, sw=8); T(d, 760, 500, "体のウソ常識", 150, YEL, sw=10); T(d, 760, 690, "9選", 170, WHITE, sw=10)
+    T(d, 760, 330, HOOK, 110, WHITE, sw=8); T(d, 760, 500, "体のウソ常識", 150, YEL, sw=10); T(d, 760, 690, "9選", 170, WHITE, sw=10)
     brain(d, 1430, 360, 110); tongue(d, 1430, 730, 0.45, zones=True); xmark(d, 1430, 360, 90); xmark(d, 1430, 740, 90)
     save("T", im)
     im, d = canvas("myth"); title(d, "どちらもウソ常識")
@@ -318,9 +318,12 @@ def loop_bg(N=480):
         im.paste(ov, (0, 0), ov); p.stdin.write(np.asarray(im.convert("RGB")).tobytes())
     p.stdin.close(); p.wait()
 
+# 冒頭カードとサムネの1行目。「9割」は出典に無い数字なので、--hook で差し替えられる（台本の確認事項 2026-12-18 20:50）
+HOOK = os.environ.get("BODY_HOOK", "9割が信じてる")
+
 def thumbnail():
     im, d = canvas("myth")
-    T(d, 620, 260, "9割が信じてる", 130, WHITE, sw=10); T(d, 640, 520, "体のウソ", 250, YEL, sw=14)
+    T(d, 620, 260, HOOK, 130, WHITE, sw=10); T(d, 640, 520, "体のウソ", 250, YEL, sw=14)
     brain(d, 420, 830, 120); tongue(d, 820, 840, 0.42, zones=True); xmark(d, 420, 830, 100); xmark(d, 820, 840, 100)
     im = im.resize((1280, 720), Image.LANCZOS)
     if mascot.available(): mascot.paste(im, "surprise", 620, right=0, bottom=720, trim=True)

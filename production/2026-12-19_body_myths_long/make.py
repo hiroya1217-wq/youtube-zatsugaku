@@ -8,6 +8,10 @@ from lib.voicevox import synth
 from lib import longform
 WORK = os.path.abspath(os.path.join(HERE, "..", "output", "2026-12-19_body_myths_long"))
 OUT = os.path.abspath(os.path.join(HERE, "..", "output", "2026-12-19_体のウソ常識9選_長尺.mp4"))
+# --hook 信じてた？ … 冒頭カードとサムネの1行目を差し替えた版を別名で出す（元の版は残す）
+if "--hook" in sys.argv:
+    os.environ["BODY_HOOK"] = sys.argv[sys.argv.index("--hook") + 1]
+    OUT = OUT.replace(".mp4", "_差し替え版.mp4")
 CARD = ["surprise", "think", "quiz", "surprise", "think", "quiz", "surprise", "think", "quiz"]
 def mascot_plan(e):
     seg, vis, txt = e["seg"], e.get("vis", ""), e.get("text", "")
@@ -21,7 +25,7 @@ def mascot_plan(e):
     return ("normal", "small")
 if "--skip-voice" not in sys.argv: synth(SEGS, WORK, speed=0.93, gap=0.45, seggap=0.9)
 if "--skip-visuals" not in sys.argv:
-    for a in ("diag", "loops", "thumb"): subprocess.run([sys.executable, os.path.join(HERE, "visuals.py"), a], check=True)
+    for a in (("diag",) if "--hook" in sys.argv else ("diag", "loops", "thumb")): subprocess.run([sys.executable, os.path.join(HERE, "visuals.py"), a], check=True)
 longform.build(WORK, lambda seg: "bg", "音声：VOICEVOX:青山龍星", out_mp4=OUT, mascot_plan=mascot_plan, card_pos=(760, 540),
                card_loop="bg", series=SERIES, progress=True)
 for t, name in longform.chapters(WORK): print(t, name)
