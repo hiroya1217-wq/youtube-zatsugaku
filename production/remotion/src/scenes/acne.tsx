@@ -20,35 +20,79 @@ const R = (y: number) => { const p: [number, number][] = [[0.02, 0.17], [0, 0.15
   for (let i = 0; i < p.length - 1; i++) if (y <= p[i][0] && y >= p[i + 1][0]) { const k = (y - p[i][0]) / (p[i + 1][0] - p[i][0]); return p[i][1] + (p[i + 1][1] - p[i][1]) * k; } return 0; };
 const YS = Array.from({length: 45}, (_, i) => -(i + 1) * 0.025).concat([-1.14]); // y=0 は含めない（形の点が重なると法線が壊れる）
 
-/** 切り口の模様（表皮・真皮・皮下脂肪）。UV は世界座標 x,y から */
-const sectionTex = () => texCanvas('acne_section', 1024, 752, (c) => {
-  const X = (x: number) => ((x + W0) / (2 * W0)) * 1024, Y = (y: number) => (-y / -BOT) * 752;
-  c.fillStyle = '#f6b8ad'; c.fillRect(0, 0, 1024, 752);
-  // 真皮の線維（ゆるい波線）
-  const r = rnd(4); c.lineCap = 'round';
-  for (let i = 0; i < 70; i++) { const y0 = Y(-0.25 - r() * 1.3); c.strokeStyle = `rgba(255,236,230,${0.25 + r() * 0.3})`; c.lineWidth = 3 + r() * 4; c.beginPath();
-    for (let x = 0; x <= 1024; x += 24) c.lineTo(x, y0 + Math.sin(x * 0.02 + i) * 6); c.stroke(); }
-  // 皮下脂肪（黄色い丸い細胞）
-  c.fillStyle = '#f9df98'; c.fillRect(0, Y(-1.6), 1024, 752 - Y(-1.6));
-  for (let i = 0; i < 90; i++) { const x = r() * 1024, y = Y(-1.62 - r() * 0.58), rr = 14 + r() * 18; c.fillStyle = '#fbe9b4'; c.strokeStyle = '#e8c477'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, rr, 0, Math.PI * 2); c.fill(); c.stroke(); }
-  // 表皮（ベージュの帯＋基底の線）
-  const g = c.createLinearGradient(0, 0, 0, Y(-0.2)); g.addColorStop(0, '#f7d6c2'); g.addColorStop(1, '#efb9a3'); c.fillStyle = g; c.fillRect(0, 0, 1024, Y(-0.2));
-  c.strokeStyle = '#d98f82'; c.lineWidth = 5; c.beginPath(); for (let x = 0; x <= 1024; x += 16) c.lineTo(x, Y(-0.2) + Math.sin(x * 0.05) * 5); c.stroke();
-  c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(0, 0, 1024, 6);
-  void X;
-});
-/** 赤み（放射状のグラデーション） */
-const redTex = () => texCanvas('acne_red', 512, 512, (c) => {
-  const g = c.createRadialGradient(256, 256, 10, 256, 256, 256); g.addColorStop(0, 'rgba(235,40,60,0.95)'); g.addColorStop(0.55, 'rgba(235,60,70,0.55)'); g.addColorStop(1, 'rgba(235,60,70,0)');
+/** 切り口の模様（表皮・真皮・皮下脂肪）。色の地図と凹凸の地図を同じ描き方で作る（UV は世界座標 x,y から）
+ *  2026-12-19 v3：本物の皮膚の断面に近い色と層（角層／表皮の細胞と波打つ基底／真皮の乳頭層・毛細血管・太いコラーゲン束／脂肪の小葉）。
+ *  ただし雑学として見やすいよう、色は明るめ・血の表現は控えめ */
+const SW = 2048, SH = Math.round(2048 * (-BOT) / (2 * W0));
+const drawSection = (c: CanvasRenderingContext2D, height: boolean) => {
+  const X = (x: number) => ((x + W0) / (2 * W0)) * SW, Y = (y: number) => (-y / -BOT) * SH;
+  const col = (rgb: string, h: number) => (height ? `rgb(${h},${h},${h})` : rgb);
+  const r = rnd(4); c.lineCap = 'round'; c.lineJoin = 'round';
+  const basal = (x: number) => -0.165 + 0.03 * Math.sin(x * 21) + 0.012 * Math.sin(x * 57 + 1);
+  const fatTop = (x: number) => -1.6 + 0.05 * Math.sin(x * 4.3) + 0.03 * Math.sin(x * 11);
+  // 真皮（網状層）：地の色
+  c.fillStyle = col('#e6a999', 120); c.fillRect(0, 0, SW, SH);
+  // 太いコラーゲン束（明るい帯）と、そのすき間（暗い線）
+  for (let i = 0; i < 140; i++) {
+    const y0 = Y(-0.36 - r() * 1.22), amp = 6 + r() * 10, ph = r() * 9, w = 6 + r() * 12;
+    c.strokeStyle = height ? `rgba(200,200,200,${0.5 + r() * 0.4})` : `rgba(246,${205 + r() * 20},${192 + r() * 15},${0.35 + r() * 0.35})`;
+    c.lineWidth = w; c.beginPath(); for (let x = -20; x <= SW + 20; x += 28) c.lineTo(x, y0 + Math.sin(x * 0.012 + ph) * amp + Math.sin(x * 0.041 + i) * 3); c.stroke();
+    c.strokeStyle = height ? 'rgba(60,60,60,0.5)' : 'rgba(176,96,86,0.22)'; c.lineWidth = 2;
+    c.beginPath(); for (let x = -20; x <= SW + 20; x += 28) c.lineTo(x, y0 + w * 0.6 + Math.sin(x * 0.012 + ph) * amp); c.stroke();
+  }
+  // 小さな血管の断面（控えめ）
+  for (let i = 0; i < 26; i++) { const x = r() * SW, y = Y(-0.4 - r() * 1.1), rr = 4 + r() * 7;
+    c.fillStyle = col('rgba(196,86,90,0.55)', 90); c.beginPath(); c.ellipse(x, y, rr * 1.4, rr, r() * 3, 0, Math.PI * 2); c.fill(); }
+  // 乳頭層（表皮のすぐ下、少し明るく細かい線維）＋毛細血管のループ
+  c.fillStyle = col('rgba(240,190,176,0.85)', 140); c.beginPath(); c.moveTo(0, Y(basal(-W0)));
+  for (let x = -W0; x <= W0; x += 0.01) c.lineTo(X(x), Y(basal(x) - 0.06)); c.lineTo(SW, 0); c.lineTo(0, 0); c.fill();
+  for (let i = 0; i < 260; i++) { const x = r() * SW, y = Y(-0.17 - r() * 0.2); c.strokeStyle = height ? 'rgba(190,190,190,0.5)' : 'rgba(250,222,212,0.5)'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (r() - 0.5) * 30, y + (r() - 0.5) * 12); c.stroke(); }
+  for (let x = -W0 + 0.05; x < W0; x += 0.29) { const tx = X(x), ty = Y(basal(x) - 0.005);
+    c.strokeStyle = col('rgba(200,90,92,0.55)', 100); c.lineWidth = 3; c.beginPath(); c.moveTo(tx - 5, ty + 38); c.quadraticCurveTo(tx - 6, ty + 4, tx, ty + 2); c.quadraticCurveTo(tx + 6, ty + 4, tx + 5, ty + 38); c.stroke(); }
+  // 表皮（基底は波打つ）。上ほど明るい
+  const g = c.createLinearGradient(0, 0, 0, Y(-0.2));
+  if (height) { g.addColorStop(0, 'rgb(170,170,170)'); g.addColorStop(1, 'rgb(150,150,150)'); } else { g.addColorStop(0, '#f0cdb6'); g.addColorStop(0.5, '#e5b59c'); g.addColorStop(1, '#d9a088'); }
+  c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); for (let x = -W0; x <= W0; x += 0.008) c.lineTo(X(x), Y(basal(x))); c.lineTo(SW, 0); c.closePath(); c.fill();
+  // 表皮の細胞（小さな丸い区切り）
+  c.save(); c.beginPath(); c.moveTo(0, 0); for (let x = -W0; x <= W0; x += 0.008) c.lineTo(X(x), Y(basal(x))); c.lineTo(SW, 0); c.closePath(); c.clip();
+  for (let i = 0; i < 2600; i++) { const x = r() * SW, y = r() * Y(-0.22), rr = 5 + r() * 4;
+    c.strokeStyle = height ? 'rgba(90,90,90,0.55)' : 'rgba(170,110,92,0.28)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x, y, rr * 1.3, rr, 0, 0, Math.PI * 2); c.stroke();
+    if (!height && r() < 0.5) { c.fillStyle = 'rgba(150,90,80,0.25)'; c.beginPath(); c.arc(x, y, 1.6, 0, Math.PI * 2); c.fill(); } }
+  c.restore();
+  // 基底層の細胞（やや濃い点の列）
+  for (let x = -W0; x <= W0; x += 0.012) { c.fillStyle = col('rgba(160,98,80,0.6)', 110); c.beginPath(); c.arc(X(x), Y(basal(x)) - 5, 5, 0, Math.PI * 2); c.fill(); }
+  // 角層（いちばん上のうすい層。はがれかけの線）
+  c.fillStyle = col('rgba(244,226,208,0.95)', 190); c.fillRect(0, 0, SW, Y(-0.022));
+  for (let i = 0; i < 60; i++) { const y = r() * Y(-0.02); c.strokeStyle = height ? 'rgba(120,120,120,0.6)' : 'rgba(205,170,150,0.6)'; c.lineWidth = 1.5; c.beginPath(); const x0 = r() * SW; c.moveTo(x0, y); c.lineTo(x0 + 40 + r() * 120, y + (r() - 0.5) * 3); c.stroke(); }
+  // 皮下脂肪（大きな丸い細胞の小葉＋うすい仕切り）
+  c.fillStyle = col('#e8c08a', 110); c.beginPath(); c.moveTo(0, SH); for (let x = -W0; x <= W0; x += 0.01) c.lineTo(X(x), Y(fatTop(x))); c.lineTo(SW, SH); c.closePath(); c.fill();
+  for (let i = 0; i < 520; i++) { const x = r() * SW; const yw = (x / SW) * 2 * W0 - W0; const y = Y(fatTop(yw) - 0.03 - r() * 0.6); if (y > SH + 30) continue; const rr = 16 + r() * 16;
+    const gg = c.createRadialGradient(x - rr * 0.3, y - rr * 0.3, 2, x, y, rr);
+    if (height) { gg.addColorStop(0, 'rgb(230,230,230)'); gg.addColorStop(1, 'rgb(130,130,130)'); } else { gg.addColorStop(0, '#fff1c8'); gg.addColorStop(1, '#f2d491'); }
+    c.fillStyle = gg; c.strokeStyle = height ? 'rgba(60,60,60,0.8)' : 'rgba(208,160,104,0.9)'; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, rr, 0, Math.PI * 2); c.fill(); c.stroke(); }
+};
+const sectionTex = () => texCanvas('acne_section3', SW, SH, (c) => drawSection(c, false));
+const sectionBump = () => texCanvas('acne_section3_h', SW, SH, (c) => drawSection(c, true), {srgb: false});
+/** 赤み（放射状。中心ほど濃く、ふちは肌になじむ） */
+const redTex = () => texCanvas('acne_red3', 512, 512, (c) => {
+  const g = c.createRadialGradient(256, 256, 8, 256, 256, 256); g.addColorStop(0, 'rgba(205,70,72,0.85)'); g.addColorStop(0.45, 'rgba(214,96,92,0.5)'); g.addColorStop(1, 'rgba(220,120,110,0)');
   c.fillStyle = g; c.fillRect(0, 0, 512, 512);
 });
-/** 表面の肌のきめ */
-const skinTopTex = () => texCanvas('acne_skin', 512, 512, (c) => {
-  c.fillStyle = '#f5cdb8'; c.fillRect(0, 0, 512, 512); const r = rnd(9);
-  c.strokeStyle = 'rgba(200,140,120,0.35)'; c.lineWidth = 2;
-  for (let i = 0; i < 40; i++) { c.beginPath(); const x = r() * 512, y = r() * 512, a = r() * Math.PI; c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 60, y + Math.sin(a) * 60); c.stroke(); }
-  for (let i = 0; i < 600; i++) { c.fillStyle = `rgba(255,255,255,${r() * 0.12})`; c.fillRect(r() * 512, r() * 512, 3, 3); }
-}, {repeat: [3, 2]});
+/** 表面の肌のきめ：皮溝（細い溝）の網目と、毛穴のくぼみ。色・凹凸・つやの3枚 */
+const drawSkin = (c: CanvasRenderingContext2D, mode: 'color' | 'height' | 'rough') => {
+  const N = 1024; const r = rnd(9);
+  c.fillStyle = mode === 'color' ? '#ecc0a8' : mode === 'height' ? 'rgb(170,170,170)' : 'rgb(110,110,110)'; c.fillRect(0, 0, N, N);
+  if (mode === 'color') for (let i = 0; i < 160; i++) { const g = c.createRadialGradient(r() * N, r() * N, 0, r() * N, r() * N, 60 + r() * 90); g.addColorStop(0, `rgba(${r() < 0.5 ? '232,160,140' : '246,214,196'},0.35)`); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, N, N); }
+  const pts = Array.from({length: 150}, () => [r() * N, r() * N]);
+  c.lineCap = 'round';
+  for (const [x, y] of pts) { for (let k = 0; k < 3; k++) { const a = r() * Math.PI * 2, L = 50 + r() * 70; const x2 = x + Math.cos(a) * L, y2 = y + Math.sin(a) * L;
+    c.strokeStyle = mode === 'color' ? 'rgba(196,130,110,0.45)' : mode === 'height' ? 'rgba(40,40,40,0.85)' : 'rgba(200,200,200,0.8)'; c.lineWidth = 2.2 + r() * 1.6; c.beginPath(); c.moveTo(x, y); c.lineTo(x2, y2); c.stroke(); } }
+  for (const [x, y] of pts.slice(0, 50)) { c.fillStyle = mode === 'color' ? 'rgba(170,110,92,0.5)' : mode === 'height' ? 'rgb(30,30,30)' : 'rgb(220,220,220)'; c.beginPath(); c.arc(x, y, 3 + r() * 2.5, 0, Math.PI * 2); c.fill(); }
+  if (mode === 'color') for (let i = 0; i < 1600; i++) { c.fillStyle = `rgba(255,240,230,${r() * 0.12})`; c.fillRect(r() * N, r() * N, 2, 2); }
+};
+const skinTopTex = () => texCanvas('acne_skin3', 1024, 1024, (c) => drawSkin(c, 'color'), {repeat: [3, 2]});
+const skinTopBump = () => texCanvas('acne_skin3_h', 1024, 1024, (c) => drawSkin(c, 'height'), {repeat: [3, 2], srgb: false});
+const skinTopRough = () => texCanvas('acne_skin3_r', 1024, 1024, (c) => drawSkin(c, 'rough'), {repeat: [3, 2], srgb: false});
 
 const SkinBlock: React.FC<{red: number; crack: number}> = ({red, crack}) => {
   const slabGeo = useMemo(() => {
@@ -61,21 +105,22 @@ const SkinBlock: React.FC<{red: number; crack: number}> = ({red, crack}) => {
     const g = new THREE.ExtrudeGeometry(sh, {depth: SLAB, bevelEnabled: false, curveSegments: 4});
     // 切り口の UV を世界座標から
     const p = g.attributes.position as THREE.BufferAttribute, uv = g.attributes.uv as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + W0) / (2 * W0), 1 + p.getY(i) / -BOT);
+    const nn = g.attributes.normal as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) { if (nn.getY(i) > 0.5) uv.setXY(i, (p.getX(i) + W0) / (2 * W0), (p.getZ(i) + FRONT - SLAB - ZB) / (FRONT - ZB)); else uv.setXY(i, (p.getX(i) + W0) / (2 * W0), 1 + p.getY(i) / -BOT); }
     return fixNormals(g);
   }, []);
   const pipeGeo = useMemo(() => {
     const pts = [0, ...YS].map((y) => new THREE.Vector2(Math.max(0.01, R(y)), y)).reverse();
     return fixNormals(new THREE.LatheGeometry(pts, 48, Math.PI / 2, Math.PI), new THREE.Vector3(0, 0, 1));
   }, []);
-  const sec = useMemo(() => new THREE.MeshPhysicalMaterial({map: sectionTex(), roughness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.4, sheen: 0.4, sheenColor: new THREE.Color('#ffe0d8')}), []);
-  const top = useMemo(() => new THREE.MeshPhysicalMaterial({map: skinTopTex(), roughness: 0.5, sheen: 0.6, sheenColor: new THREE.Color('#ffe6dc'), clearcoat: 0.25}), []);
-  const wall = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#f2a6a0', roughness: 0.45, clearcoat: 0.5, side: THREE.DoubleSide}), []);
-  wall.color.set('#f2a6a0').lerp(new THREE.Color('#e8606a'), red * 0.6);
-  const redM = useMemo(() => new THREE.MeshBasicMaterial({map: redTex(), transparent: true, depthWrite: false, toneMapped: false}), []);
-  redM.opacity = red * 0.75;
-  const crackM = useMemo(() => new THREE.MeshBasicMaterial({color: '#7a1c25'}), []);
-  const back = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#f3b2a7', roughness: 0.6}), []);
+  const sec = useMemo(() => new THREE.MeshPhysicalMaterial({map: sectionTex(), bumpMap: sectionBump(), bumpScale: 1.2, roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.32, sheen: 0.5, sheenRoughness: 0.5, sheenColor: new THREE.Color('#ffd8cc')}), []);
+  const top = useMemo(() => new THREE.MeshPhysicalMaterial({map: skinTopTex(), bumpMap: skinTopBump(), bumpScale: 1.5, roughnessMap: skinTopRough(), roughness: 0.9, sheen: 0.7, sheenRoughness: 0.45, sheenColor: new THREE.Color('#ffd9c8'), clearcoat: 0.35, clearcoatRoughness: 0.35}), []);
+  const wall = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#e7b39d', roughness: 0.35, clearcoat: 0.7, clearcoatRoughness: 0.2, sheen: 0.5, sheenColor: new THREE.Color('#ffd8c8'), side: THREE.DoubleSide}), []);
+  wall.color.set('#e7b39d').lerp(new THREE.Color('#cf6f68'), red * 0.6);
+  const redM = useMemo(() => new THREE.MeshBasicMaterial({map: redTex(), transparent: true, depthWrite: false}), []);
+  redM.opacity = red * 0.7;
+  const crackM = useMemo(() => new THREE.MeshBasicMaterial({color: '#8a2a2c'}), []);
+  const back = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#e2a796', roughness: 0.6}), []);
   // ひび：毛包の右の壁に、ぎざぎざの線
   const cracks = useMemo(() => { const r = rnd(21); const out: {p: V3; a: number; l: number}[] = []; let x = 0.09, y = -0.22;
     for (let i = 0; i < 9; i++) { const a = -0.3 + (r() - 0.5) * 1.6; const l = 0.04 + r() * 0.03; out.push({p: [x, y, FRONT + 0.003], a, l}); x += Math.cos(a) * l * 0.9; y -= 0.025 + r() * 0.01; } return out; }, []);
@@ -106,11 +151,11 @@ const Gland: React.FC = () => {
 
 /** 中身：皮脂の粒・古い皮膚細胞・角栓・菌・漏れ */
 const Contents: React.FC<{t: number; s: ReturnType<typeof state>}> = ({t, s}) => {
-  const sebum = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#f6d257', roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.05}), []);
-  const flake = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#f1e3cf', roughness: 0.7, sheen: 0.5, side: THREE.DoubleSide}), []);
-  const plug = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#efd9a6', roughness: 0.5, clearcoat: 0.4}), []);
-  plug.color.set('#efd9a6').lerp(new THREE.Color('#fbf6e8'), s.red * 0.6);
-  const bact = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#8b6fe0', roughness: 0.25, clearcoat: 1, emissive: new THREE.Color('#5b3fb0'), emissiveIntensity: 0.25}), []);
+  const sebum = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#f0d48a', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04, sheen: 0.6, sheenColor: new THREE.Color('#fff4cc'), transparent: true, opacity: 0.9}), []);
+  const flake = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#efe2cf', roughness: 0.65, sheen: 0.6, sheenColor: new THREE.Color('#ffffff'), side: THREE.DoubleSide, transparent: true, opacity: 0.88}), []);
+  const plug = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#eadcbc', roughness: 0.45, clearcoat: 0.5, sheen: 0.5, sheenColor: new THREE.Color('#fff8e8')}), []);
+  plug.color.set('#eadcbc').lerp(new THREE.Color('#f4ead0'), s.red * 0.7); // 炎症が進むと、膿のようなクリーム色に
+  const bact = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#9a86d2', roughness: 0.3, clearcoat: 0.8, emissive: new THREE.Color('#5b47a0'), emissiveIntensity: 0.15}), []);
   const out: JSX.Element[] = [];
   const topY = lerp(0.06, -0.24, s.clog); // 詰まると、皮脂は出口まで行けない
   const rr = rnd(13); const rs = Array.from({length: 80}, () => rr());
@@ -151,17 +196,31 @@ const Contents: React.FC<{t: number; s: ReturnType<typeof state>}> = ({t, s}) =>
 };
 
 /** 腫れ：表面の毛穴のまわりのふくらみ（奥半分のドーム＋切り口のふた） */
+const bumpRedTex = () => texCanvas('acne_bumpred', 256, 256, (c) => {
+  const g = c.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, 'rgba(204,92,88,0.9)'); g.addColorStop(0.4, 'rgba(214,118,106,0.45)'); g.addColorStop(0.75, 'rgba(226,150,132,0.1)'); g.addColorStop(1, 'rgba(226,150,132,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 256, 256);
+});
 const Bump: React.FC<{red: number}> = ({red}) => {
-  const m = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#f5c4b2', roughness: 0.4, clearcoat: 0.5, sheen: 0.5, sheenColor: new THREE.Color('#ffe6e0'), side: THREE.DoubleSide}), []);
-  m.color.set('#f5c4b2').lerp(new THREE.Color('#ec6f73'), red * 0.85);
-  const cap = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#f8d6a8', roughness: 0.35, clearcoat: 0.8}), []);
+  const skin = useMemo(() => new THREE.MeshPhysicalMaterial({map: skinTopTex(), bumpMap: skinTopBump(), bumpScale: 1.2, roughness: 0.5, clearcoat: 0.55, clearcoatRoughness: 0.25, sheen: 0.6, sheenColor: new THREE.Color('#ffe0d4'), side: THREE.DoubleSide}), []);
+  const redM = useMemo(() => new THREE.MeshPhysicalMaterial({map: bumpRedTex(), transparent: true, roughness: 0.4, clearcoat: 0.6, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2}), []);
+  redM.opacity = Math.min(1, red * 1.1);
+  const pus = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#f3e7c2', roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, sheen: 0.5, sheenColor: new THREE.Color('#fffaf0')}), []);
+  const capM = useMemo(() => new THREE.MeshPhysicalMaterial({color: '#edc8b2', roughness: 0.5, side: THREE.DoubleSide}), []); // 切り口のふくらみ＝表皮の色
+  capM.color.set('#edc8b2').lerp(new THREE.Color('#e1a08f'), red * 0.35);
+  // なだらかな腫れ：ガウス形の断面を回した形（奥半分）＋切り口の面。肌になじむように、ふちは高さ0
+  const hgt = 0.17 * red;
+  const BR = 0.36, bp = (u: number) => Math.pow(Math.max(0, 1 - u * u), 2.4); // ふちは肌に接するように平らに（段差・影のふちを作らない） // 上は丸く、ふちはなだらかに肌へ
+  const prof = useMemo(() => Array.from({length: 33}, (_, i) => { const rr = (i / 32) * BR; return new THREE.Vector2(rr, bp(rr / BR)); }).reverse(), []);
+  const domeGeo = useMemo(() => { const g = fixNormals(new THREE.LatheGeometry(prof.map((v) => new THREE.Vector2(Math.max(0.001, v.x), v.y)), 64, Math.PI / 2, Math.PI), new THREE.Vector3(0, 1, 0));
+    const p = g.attributes.position as THREE.BufferAttribute, uv = g.attributes.uv as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + W0) / (2 * W0), (p.getZ(i) + FRONT - ZB) / (FRONT - ZB)); return g; }, [prof]);
+  const faceGeo = useMemo(() => { const sh = new THREE.Shape(); sh.moveTo(-BR, 0); for (let i = 1; i < 64; i++) { const x = -BR + (i / 64) * 2 * BR; sh.lineTo(x, bp(x / BR)); } sh.lineTo(BR, 0); return new THREE.ShapeGeometry(sh, 4); }, []);
   if (red < 0.02) return null;
-  const hgt = 0.2 * red;
   return (
     <group position={PORE}>
-      <mesh scale={[1, hgt / 0.42, 1]} material={m} castShadow receiveShadow><sphereGeometry args={[0.42, 48, 24, Math.PI, Math.PI, 0, Math.PI / 2]} /></mesh>
-      <mesh position={[0, 0, 0.002]} scale={[1, hgt / 0.42, 1]} material={m}><circleGeometry args={[0.42, 48, 0, Math.PI]} /></mesh>
-      {red > 0.6 ? <mesh position={[0, hgt * 0.92, -0.06]} scale={[1, 0.6, 1]} material={cap}><sphereGeometry args={[0.06 * (red - 0.5) * 2, 20, 14]} /></mesh> : null}
+      <mesh scale={[1, hgt, 1]} geometry={domeGeo} material={skin} castShadow receiveShadow />
+      <mesh scale={[1.003, hgt * 1.01, 1.003]} geometry={domeGeo} material={redM} />
+      <mesh position={[0, 0, 0.002]} scale={[1, hgt, 1]} geometry={faceGeo} material={capM} />
+      {red > 0.6 ? <mesh position={[0, hgt * 0.97, -0.04]} scale={[1, 0.5, 1]} material={pus}><sphereGeometry args={[0.055 * (red - 0.5) * 2, 24, 16]} /></mesh> : null}
     </group>
   );
 };
@@ -220,13 +279,15 @@ export const Scene: React.FC<SceneProps> = ({t, cues, amp, debug = {}}) => {
 const FONT = '"Noto Sans CJK JP", "Noto Sans JP", sans-serif';
 export const Overlay: React.FC<SceneProps> = ({t, cues, amp}) => {
   const s = state(t, cues, amp); const out: JSX.Element[] = []; const P = (v: V3) => project(s.cam, v);
-  const tag = (v: V3, text: string, color: string, dx = 0, dy = -90, key = text) => { const q = P(v); if (q && q.x > CONTENT.left && q.x < CONTENT.right && q.y > CONTENT.top && q.y < CONTENT.bottom) out.push(<BigLabel key={key} x={q.x + dx} y={q.y + dy} text={text} color={color} />); };
-  if (s.shot === 'inside' || (s.shot === 'dive' && t > (cues['clog']?.t0 ?? 0) + 1.0)) { tag([0.25, -0.56, FRONT], '皮脂', '#C98A00', 150, 40); tag([0, -0.08, FRONT], '古い皮膚細胞', '#8A6A4A', 0, -120); }
-  if (s.shot === 'poreedge') tag([0, -0.02, FRONT], '詰まる', '#8A6A4A', 120, -60);
-  if (s.shot === 'bact') tag([0, -0.3, FRONT], '菌が増える', '#6A4FD0', 230, 60);
-  if (s.shot === 'swell') tag([0, 0.2, FRONT - 0.1], '赤み・腫れ', '#D93A4A', 0, -140);
-  if (s.shot === 'crack') tag([0.12, -0.3, FRONT], '毛包の壁', '#7A1C25', 210, -40);
-  if (s.shot === 'leak') tag([0.4, -0.45, FRONT], '周りへ漏れる', '#D93A4A', 120, 80);
+  const tag = (v: V3, text: string, color: string, dx = 0, dy = -90, key = text) => { const q = P(v); if (q && q.x > CONTENT.left && q.x < CONTENT.right && q.y > CONTENT.top && q.y < CONTENT.bottom) out.push(<BigLabel key={key} x={q.x + dx} y={q.y + dy} text={text} color={color} size={68} />); };
+  // 色分け（意味ごと）：皮脂・詰まり＝黄土、皮膚の細胞＝茶、菌＝紫、炎症・漏れ＝赤、毛包の壁＝えんじ
+  const C = {sebum: '#C47F00', cell: '#7B5234', bact: '#5E3FC8', red: '#D3263A', wall: '#8E1F2C'};
+  if (s.shot === 'inside' || (s.shot === 'dive' && t > (cues['clog']?.t0 ?? 0) + 1.0)) { tag([0.25, -0.56, FRONT], '皮脂', C.sebum, 150, 40); tag([0, -0.08, FRONT], '古い皮膚細胞', C.cell, 0, -130); }
+  if (s.shot === 'poreedge') tag([0, -0.02, FRONT], '詰まる', C.sebum, 130, -70);
+  if (s.shot === 'bact') tag([0, -0.3, FRONT], '菌が増える', C.bact, 230, 60);
+  if (s.shot === 'swell') tag([0, 0.2, FRONT - 0.1], '赤み・腫れ', C.red, 0, -150);
+  if (s.shot === 'crack') tag([0.12, -0.3, FRONT], '毛包の壁', C.wall, 210, -40);
+  if (s.shot === 'leak') tag([0.4, -0.45, FRONT], '周りへ漏れる', C.red, 120, 80);
   if (s.label90 > 0) out.push(<BigLabel key="90" x={540} y={560} text="日本で経験する人" value="90%以上" color="#D93A4A" a={s.label90} />);
   if (s.fingers > 0.3 && s.shot === 'press') {
     const a = clamp01((s.fingers - 0.3) / 0.3);

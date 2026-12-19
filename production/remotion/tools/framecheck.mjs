@@ -33,7 +33,7 @@ for (let f = 0; f < nf; f++) {
     }
     if (face.y > 1130 && face.y < 1320) note(`${ch.id} の顔が字幕の帯に重なる`, t);
     // 実演の場面でキャラが小さすぎないか（顔の大きさ＝顔の中心から頭の上までの高さで見る）
-    const tp = P(k.top); if (tp && Math.abs(face.y - tp.y) < 75 && !/^(orbit|wide|mwide|mside|obs1|loop)/.test(s.shot)) note(`${ch.id} が小さい（顔が読みにくい）`, t);
+    const tp = P(k.top); if (tp && Math.abs(face.y - tp.y) < 90 && !/^(orbit|wide|mwide|mside|obs1|loop|leak)/.test(s.shot)) note(`${ch.id} が小さい（顔が読みにくい）`, t);
     const ft = P(k.feet), kn = P(k.knee);
     if (ft && kn && ft.y > 1920 && kn.y < 1900) note(`${ch.id} がすねのあたりで切れる（ひざは見えて足が画面外）`, t);
   }

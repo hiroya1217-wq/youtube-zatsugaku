@@ -42,12 +42,14 @@ export const state = (t: number, c: Cues, amp?: number[]): State => {
     const rw0 = Math.min(3.1, h.t1 - 2.2);
     FULL();
     nabe.armR = armBlend(1, null, aim(NP, 0.3, [0, 0.12, FRONT], S, 1), ease(ramp(t, 0.1, 0.6))); nabe.face = 'surprise'; nabe.headYaw = 0.35;
-    if (t < rw0) { shot = 'hook'; cam = mix(H1, frame([-0.15, -0.22, 0.35], 1.4, 0.2, 0.12), easeIO(ramp(t, 0, rw0))); }
+    const c1 = Math.min(2.2, rw0 - 0.6);
+    if (t < c1) { shot = 'hook'; cam = mix(frame([0.45, -0.18, FRONT], 0.95, 0.05, 0.22), frame([0.45, -0.18, FRONT], 0.9, 0.0, 0.2), easeIO(ramp(t, 0, c1))); }
+    else if (t < rw0) { shot = 'react'; cam = mix(frame(add(NP, [0.3, 0.3, 0.05]), 0.85, 0.5, 0.2), frame(add(NP, [0.3, 0.3, 0.05]), 0.8, 0.45, 0.2), ramp(t, c1, rw0)); }
     else {
       shot = 'rewind'; const k = easeIO(ramp(t, rw0 + 0.15, h.t1 - 0.25)); rewind = t < h.t1 - 0.2 ? 1 : 0;
       clog = bact = red = crack = leak = 1 - k;
       nabe.armR = armBlend(1, aim(NP, 0.3, [0, 0.12, FRONT], S, 1), null, ease(ramp(t, rw0, rw0 + 0.5))); nabe.face = 'think'; nabe.headYaw = 0.35 * (1 - ease(ramp(t, rw0, rw0 + 0.6)));
-      cam = mix(frame([-0.15, -0.22, 0.35], 1.4, 0.2, 0.12), frame([0, -0.3, 0.4], 1.5, -0.15, 0.1), easeIO(ramp(t, rw0, h.t1)));
+      cam = mix(frame([0.4, -0.28, FRONT], 0.92, 0.0, 0.06), frame([0.4, -0.3, FRONT], 0.96, -0.06, 0.06), easeIO(ramp(t, rw0, h.t1)));
     }
     focus = [0, -0.1, FRONT];
   } else if (t < jp.t0) {
@@ -55,7 +57,7 @@ export const state = (t: number, c: Cues, amp?: number[]): State => {
     clog = ease(ramp(t, cl.t0 + 0.6, cl.t1 - 0.3));
     const c1 = cl.t0 + 1.4, c2 = cl.t0 + 2.9;
     if (t < c1) { shot = 'dive'; dive = 1; const k = easeIO(ramp(t, cl.t0, c1));
-      cam = mix(frame([0, -0.3, 0.4], 1.5, -0.15, 0.1), {pos: [0.04, -0.22, FRONT + 0.75], target: [0, -0.38, FRONT - 0.1], fov: 46}, k); focus = [0, -0.3, FRONT]; bokeh = 1.5; }
+      cam = mix(frame([0.4, -0.3, FRONT], 0.96, -0.06, 0.06), {pos: [0.04, -0.22, FRONT + 0.75], target: [0, -0.38, FRONT - 0.1], fov: 46}, k); focus = [0, -0.3, FRONT]; bokeh = 1.5; }
     else if (t < c2) { shot = 'inside'; cam = mix({pos: [0.04, -0.22, FRONT + 0.75], target: [0, -0.38, FRONT - 0.1], fov: 46}, {pos: [0.12, -0.2, FRONT + 0.9], target: [0, -0.32, FRONT - 0.1], fov: 46}, ramp(t, c1, c2)); focus = [0, -0.3, FRONT]; bokeh = 1.5; }
     else { shot = 'poreedge'; const k = ramp(t, c2, jp.t0);
       cam = mix(frame(add(NP, [0.3, 0.26, 0.05]), 0.85, 0.55, 0.22), frame(add(NP, [0.3, 0.26, 0.05]), 0.8, 0.45, 0.22), k); focus = add(NP, [0.2, 0.25, 0.1]);

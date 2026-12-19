@@ -107,7 +107,7 @@ def dark_frames(video, ratio=0.5):
 
 def black_segments(video, y0=460, y1=1100):
     """3D場面の帯（y0〜y1）だけを切り出して、ffmpeg の blackdetect で黒い区間を数える（字幕やシリーズ名が残っていても見つける）"""
-    r = subprocess.run(["ffmpeg", "-nostats", "-i", video, "-vf", f"crop=1080:{y1 - y0}:0:{y0},blackdetect=d=0:pic_th=0.90:pix_th=0.10", "-an", "-f", "null", "-"],
+    r = subprocess.run(["ffmpeg", "-nostats", "-i", video, "-vf", f"crop=iw:{y1 - y0}:0:{y0},blackdetect=d=0:pic_th=0.90:pix_th=0.10", "-an", "-f", "null", "-"],
                        capture_output=True, text=True)
     segs = []
     for l in r.stderr.splitlines():
