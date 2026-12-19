@@ -8,3 +8,6 @@ __pycache__/
 node_modules/
 assets/nasa
 assets/naturalearth
+production/remotion/public/v2/
+production/remotion/public/mascot/
+production/remotion/public/textures/

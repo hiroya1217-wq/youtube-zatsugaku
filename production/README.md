@@ -83,3 +83,20 @@ python3 production/2026-12-23_moon30_3d/make.py                       # 本番�
 - 台本の行の `vis`（hook / count …）が、3D場面側の時間の目印になる。行のあとに間を入れたいときは `(vis, 字幕, 読み上げ, 間の秒)`
 - NASA 3D Resources の `Earth (B)` と `Moon` は写真（正方形）で球に巻けないので、3Dでは `lib/textures.py` の自作地図を使う（画面に「※イメージ図」を出す）
 - Remotion のライセンス：個人・社員3人以下の会社は無料。チャンネルが法人化・増員するときは https://www.remotion.dev/license を確認する
+
+## 長尺 v2（3D＋解説ボード、横 1920×1080）
+「体のウソ常識9選」v2 で作った長尺の作り方。台本の各章を「主張 → 本当だと思う？（予想の間）→ 答え合わせ（スタンプ＋3D）→ なぜ信じた → 出典・数字 → 信じてた数 → 次の章の予告」の順に並べる。
+```
+cd production/2026-12-19_body_myths_long
+python3 voice_v2.py 1.06            # ナレーション（青山龍星、350〜380字/分）。timeline.json に演出（fx）も入る
+python3 make_v2.py --proto 0-45     # 冒頭 0〜45 秒だけの試作（その範囲の 3D カットだけ書き出す）
+python3 make_v2.py                  # 全編
+python3 thumbs_v2.py <背景フォルダ> <出力フォルダ>   # サムネ 3 案
+```
+- 台本：`script_data_v2.py`（(映像, 字幕, 読み, 間, 演出)）。演出 = stamp（答え合わせのスタンプ）/ ask（予想の間）/ score / teaser / note
+- 3D カット：`remotion/src/scenes/bodymyth3d.tsx` の kind（hook / promise / teaser / brainq / brainin / brainall / dropans …）。`make_v2.py` の `CLIP3D` で、台本の映像名（と何回目か）→ kind を決める
+- 解説ボード：`remotion/src/LongV2.tsx` の BoardView。中身は `make_v2.py` の `BOARDS`（台本の文の要約だけ。数字は台本にあるものだけ）
+- 上に重ねるもの（字幕・章カード1秒未満・スタンプ・予想の間・進行 n/9・信じてた数の表・予告・免責の表示）は LongV2.tsx
+- 冒頭は `tighten()` で最初の行の間を詰め、「全部ウソ！？」のスタンプを声に合わせる（0〜3 秒）
+- 3D カットは書き出すたびに黒フレーム（急に暗いフレーム／黒い区間）を数える
+- 確認用の静止画：`node remotion/stills_multi.mjs <出力> kind:秒数:時刻,時刻 …`

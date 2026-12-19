@@ -54,7 +54,19 @@ def build(work, loop_for_seg, credit, loop_notes=None, out_mp4=None, mascot_plan
             run(f'ffmpeg -y -loglevel error -stream_loop -1 -ss {o:.3f} -i "{work}/loops/{name}.mp4" -frames:v {n} {enc} "{out}"'); off[name] = o + n / FPS
         else:
             z = f"1+0.05*on/{n}"
-            run(f'ffmpeg -y -loglevel error -loop 1 -framerate {FPS} -i "{work}/diag/{s["src"][1]}.png" -vf "scale=2880:1620,zoompan=z=\'{z}\':x=\'iw/2-(iw/zoom/2)\':y=\'ih/2-(ih/zoom/2)\':d=1:s=1920x1080:fps={FPS}" -frames:v {n} {enc} "{out}"')
+            png = f'{work}/diag/{s["src"][1]}.png'
+            clip3d = os.path.join(work, "clips3d", f'{s["src"][1]}.mp4')
+            if os.path.exists(clip3d):
+                # 3D の実演カット（2026-12-19〜）：カットの長さぶん使い、残りがあれば図解に戻す
+                nc = min(n, int(round(float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", clip3d], capture_output=True, text=True).stdout.strip()) * FPS)))
+                a3 = out.replace(".mp4", "_3d.mp4"); run(f'ffmpeg -y -loglevel error -i "{clip3d}" -frames:v {nc} {enc} "{a3}"')
+                if n - nc > 0:
+                    b2 = out.replace(".mp4", "_2d.mp4"); run(f'ffmpeg -y -loglevel error -loop 1 -framerate {FPS} -i "{png}" -vf "scale=2880:1620,zoompan=z=\'{z}\':x=\'iw/2-(iw/zoom/2)\':y=\'ih/2-(ih/zoom/2)\':d=1:s=1920x1080:fps={FPS}" -frames:v {n - nc} {enc} "{b2}"')
+                    lst[-1] = a3; lst.append(b2)
+                else: lst[-1] = a3
+                s["clip3d"] = (s["t0"], s["t0"] + nc / FPS)
+            else:
+                run(f'ffmpeg -y -loglevel error -loop 1 -framerate {FPS} -i "{png}" -vf "scale=2880:1620,zoompan=z=\'{z}\':x=\'iw/2-(iw/zoom/2)\':y=\'ih/2-(ih/zoom/2)\':d=1:s=1920x1080:fps={FPS}" -frames:v {n} {enc} "{out}"')
     with open(os.path.join(work, "clips", "list.txt"), "w") as f:
         for p in lst: f.write(f"file '{p}'\n")
     run(f'ffmpeg -y -loglevel error -f concat -safe 0 -i "{work}/clips/list.txt" -c copy "{work}/video_noaudio.mp4"')
@@ -109,9 +121,20 @@ def build(work, loop_for_seg, credit, loop_notes=None, out_mp4=None, mascot_plan
         from . import mascot
         plan = []
         if mascot_plan and mascot.available():
+            cuts = [sh["clip3d"] for sh in shots if "clip3d" in sh]
             for e in tl:
                 r = mascot_plan(e)
-                if r: plan.append((e["t0"], e["t1"], r[0], r[1]))
+                if not r: continue
+                spans = [(e["t0"], e["t1"])]
+                for c0, c1 in cuts:  # 3D の実演カットの間は 2D のなべちゃんこを出さない（3D のなべちゃんこと二重にしない）
+                    nxt = []
+                    for a0, a1 in spans:
+                        if c1 <= a0 or c0 >= a1: nxt.append((a0, a1)); continue
+                        if a0 < c0: nxt.append((a0, c0))
+                        if c1 < a1: nxt.append((c1, a1))
+                    spans = nxt
+                for a0, a1 in spans:
+                    if a1 - a0 > 0.05: plan.append((a0, a1, r[0], r[1]))
         ins, fg = mascot.filter_graph(plan, (1920, 1080), first_input=2, src="[0:v]", dst="[mv]")
         open(os.path.join(work, "filter.txt"), "w").write(fg + f";\n[mv]ass={work}/subs.ass[v]")
         from .short3d import loudnorm_filter  # 2パスで -14 LUFS にそろえる

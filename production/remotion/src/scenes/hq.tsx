@@ -42,12 +42,12 @@ export const Lightformers: React.FC<{formers?: Former[]; base?: string; intensit
 
 /** 画面の仕上げ。focus は ピントを合わせる3D座標（キャラの顔など）、bokeh はぼけの強さ */
 export const PostFX: React.FC<{focus: [number, number, number]; bokeh?: number; focusRange?: number; bloom?: number; ao?: number; exposure?: number; debug?: Record<string, boolean>}> = ({focus, bokeh = 3, focusRange = 0.6, bloom = 0.35, ao = 2.2, exposure = 1, debug = {}}) => {
-  const {gl, scene, camera} = useThree();
+  const {gl, scene, camera, size} = useThree();  // 縦（Shorts）でも横（長尺の3Dカット）でも、キャンバスの大きさに合わせる
   const fx = useMemo(() => {
     const composer = new EffectComposer(gl, {frameBufferType: THREE.HalfFloatType});
-    composer.setSize(W, H, false);
+    composer.setSize(size.width, size.height, false);
     composer.addPass(new RenderPass(scene, camera));
-    const n8 = new N8AOPostPass(scene, camera, W, H);
+    const n8 = new N8AOPostPass(scene, camera, size.width, size.height);
     n8.configuration.aoRadius = 0.18; n8.configuration.distanceFalloff = 0.6; n8.configuration.intensity = ao;
     n8.configuration.halfRes = true; n8.configuration.depthAwareUpsampling = true; n8.setQualityMode('Medium');
     if (!debug.noAO) composer.addPass(n8);

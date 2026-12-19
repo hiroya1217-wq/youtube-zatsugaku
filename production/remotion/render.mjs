@@ -14,7 +14,7 @@ const chrome = process.env.REMOTION_CHROME || '/opt/pw-browsers/chromium_headles
 const common = {browserExecutable: chrome, chromiumOptions: {gl: 'swangle'}, timeoutInMilliseconds: 120000, logLevel: 'warn'};
 
 const serveUrl = await bundle({entryPoint: path.join(here, 'src/index.ts'), publicDir: path.join(here, 'public')});
-const composition = await selectComposition({serveUrl, id: 'Short3D', inputProps, ...common});
+const composition = await selectComposition({serveUrl, id: inputProps.composition || 'Short3D', inputProps, ...common});
 
 if (flag === '--stills') {
   fs.mkdirSync(out, {recursive: true});
@@ -29,6 +29,7 @@ if (flag === '--stills') {
     composition, serveUrl, inputProps, codec: 'h264', outputLocation: out, muted: true, crf: 18,
     ...(process.env.FRAMES ? {frameRange: process.env.FRAMES.split('-').map(Number)} : {}),
     imageFormat: 'jpeg', jpegQuality: 90, concurrency: Number(process.env.REMOTION_CONCURRENCY || 2), ...common,
+    offthreadVideoCacheSizeInBytes: 384 * 1024 * 1024, offthreadVideoThreads: 1,
     onProgress: ({progress}) => { const p = Math.floor(progress * 10); if (p !== last) { last = p; console.log(`render ${p * 10}%`); } },
   });
 }
