@@ -9,6 +9,7 @@ const FONT = '"Noto Sans CJK JP", "Noto Sans JP", sans-serif';
 type Base = {t0: number; t1: number; type: 'clip' | 'board'; src?: string; from?: number; board?: Board};
 type Item = {at: number; text: string; sub?: string; color?: string; big?: boolean; count?: number};
 type Board = {style: string; pal: [string, string]; head?: string; items: Item[]; nabe?: [number, string][]; nabeSide?: 'L' | 'R'; score?: {at: number; text: string}; src?: string};
+type StampT = {t0: number; text: string; color: string; y?: number};
 type Plan = {
   total: number; start?: number;
   bases: Base[]; subs: {t0: number; t1: number; text: string}[]; cards: {t0: number; n: number; title: string}[];
@@ -34,13 +35,13 @@ const BoardView: React.FC<{b: Board; t: number; dur: number}> = ({b, t, dur}) =>
       <AbsoluteFill style={{transform: `scale(${drift})`}}>
         {/* 背景の大きな模様（ゆっくり回る） */}
         <div style={{position: 'absolute', left: L ? 1250 : -180, top: -220, width: 900, height: 900, borderRadius: '50%', border: `60px solid ${ac}22`, transform: `rotate(${t * 12}deg)`}} />
-        {b.head ? <div style={{position: 'absolute', left: X0, top: 120, width: W, fontSize: 76, fontWeight: 900, color: '#222', opacity: ez(t, 0, 0.25), transform: `translateY(${(1 - ez(t, 0, 0.3)) * 30}px)`}}>
+        {b.head ? <div style={{position: 'absolute', left: X0, top: 165, width: W - (L ? 0 : 0) - 40, fontSize: 76, fontWeight: 900, color: '#222', opacity: ez(t, 0, 0.25), transform: `translateY(${(1 - ez(t, 0, 0.3)) * 30}px)`}}>
           <span style={{background: `linear-gradient(transparent 62%, ${ac}55 62%)`}}>{b.head}</span></div> : null}
-        <div style={{position: 'absolute', left: X0, top: b.head ? 260 : 170, width: W, display: 'flex', flexDirection: b.style === 'row' ? 'row' : 'column', gap: 30, flexWrap: 'wrap'}}>
+        <div style={{position: 'absolute', left: X0, top: b.head ? 300 : 190, width: W, display: 'flex', flexDirection: b.style === 'row' ? 'row' : 'column', gap: 30, flexWrap: 'wrap'}}>
           {b.items.map((it, i) => { const a = pop(t, it.at, 0.3); if (a <= 0) return null; const c = it.color || ac;
             return <div key={i} style={{transform: `scale(${a})`, transformOrigin: 'left center', background: '#fff', borderRadius: 34, border: `8px solid ${c}`, padding: it.big ? '26px 44px' : '20px 38px', boxShadow: '0 10px 0 rgba(0,0,0,.10)', flex: b.style === 'row' ? (it.big ? '1 1 100%' : '1 1 0') : undefined, minWidth: b.style === 'row' ? 300 : undefined, textAlign: b.style === 'row' ? 'center' : undefined}}>
               {it.sub ? <div style={{fontSize: 40, fontWeight: 800, color: c, marginBottom: 6}}>{it.sub}</div> : null}
-              <div style={{fontSize: it.big ? 104 : 58, fontWeight: 900, color: '#1d1d1f', lineHeight: 1.25}}>{it.count ? it.text.replace('{n}', Math.round(it.count * ez(t, it.at, it.at + 0.9)).toLocaleString('en-US')) : it.text}</div></div>; })}
+              <div style={{fontSize: it.big ? Math.min(104, Math.floor((W - 120) / Math.max(1, [...it.text.replace('{n}', '0000')].length))) : Math.min(58, Math.floor((W - 110) / Math.max(1, [...it.text].length))), fontWeight: 900, color: '#1d1d1f', lineHeight: 1.25, whiteSpace: 'nowrap'}}>{it.count ? it.text.replace('{n}', Math.round(it.count * ez(t, it.at, it.at + 0.9)).toLocaleString('en-US')) : it.text}</div></div>; })}
         </div>
         {b.src ? <div style={{position: 'absolute', left: X0, bottom: 200, width: W, fontSize: 34, color: '#555', fontWeight: 700, opacity: ez(t, 0.1, 0.4)}}>出典：{b.src}</div> : null}
         {b.score && t >= b.score.at ? <div style={{position: 'absolute', left: X0 + W - 520, top: 640, width: 520, textAlign: 'center', fontSize: 64, fontWeight: 900, color: '#fff', background: '#E36414', borderRadius: 60, padding: '16px 0', border: '8px solid #fff', boxShadow: '0 10px 24px rgba(0,0,0,.25)', transform: `scale(${pop(t, b.score.at, 0.3)}) rotate(-3deg)`}}>{b.score.text}</div> : null}
@@ -84,7 +85,7 @@ const Stamp: React.FC<{p: Plan; t: number}> = ({p, t}) => {
   const u = t - s.t0; const sc = interpolate(u, [0, 0.12, 0.2], [2.4, 0.92, 1], {extrapolateRight: 'clamp'}); const fade = 1 - ez(u, 1.2, 1.5);
   const shake = u < 0.35 ? Math.sin(u * 90) * (0.35 - u) * 30 : 0; const n = [...s.text].length; const fs = n <= 3 ? 230 : n <= 5 ? 170 : 130;
   return <AbsoluteFill style={{justifyContent: 'center', alignItems: 'center', pointerEvents: 'none'}}>
-    <div style={{transform: `translate(${shake}px, -40px) rotate(-8deg) scale(${sc})`, opacity: fade, fontFamily: FONT, fontWeight: 900, fontSize: fs, color: s.color, border: `16px solid ${s.color}`, borderRadius: 40, padding: '0 50px', background: 'rgba(255,255,255,.88)', boxShadow: '0 16px 40px rgba(0,0,0,.35)', whiteSpace: 'nowrap'}}>{s.text}</div></AbsoluteFill>;
+    <div style={{transform: `translate(${shake}px, ${(s as StampT).y ?? -40}px) rotate(-8deg) scale(${sc})`, opacity: fade, fontFamily: FONT, fontWeight: 900, fontSize: fs, color: s.color, border: `16px solid ${s.color}`, borderRadius: 40, padding: '0 50px', background: 'rgba(255,255,255,.88)', boxShadow: '0 16px 40px rgba(0,0,0,.35)', whiteSpace: 'nowrap'}}>{s.text}</div></AbsoluteFill>;
 };
 const Ask: React.FC<{p: Plan; t: number}> = ({p, t}) => {
   const a = p.asks.find((x) => t >= x.t0 && t < x.t1); if (!a) return null;

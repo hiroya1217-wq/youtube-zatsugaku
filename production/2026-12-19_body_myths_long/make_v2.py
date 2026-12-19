@@ -98,7 +98,7 @@ def build_plan(tl):
             if e is lines[0]: at = e["t0"] + (e.get("phrases") or [0, 0, 0, 0, 2.0])[-1]
             else: at = e["t0"] + 0.55 * (e["t1"] - e["t0"])  # 「答えは…」のあと
             col = STAMP_COL.get(fx["stamp"], '#E36414' if e is not lines[0] else '#D3263A')
-            plan["stamps"].append(dict(t0=round(at, 3), text=fx["stamp"], color=col)); plan["sfx"].append(("stamp", at))
+            plan["stamps"].append(dict(t0=round(at, 3), text=fx["stamp"], color=col, **({"y": -300} if e is lines[0] else {}))); plan["sfx"].append(("stamp", at))
             if e is not lines[0]: plan["marks"].append(dict(t0=round(at + 0.25, 3), n=segn(e["seg"]), kind=MARK_KIND.get(fx["stamp"], 'none'))); plan["sfx"].append(("pop", at + 0.25))
         if fx.get("ask"): plan["asks"].append(dict(t0=e["t0"], t1=e["t1"])); plan["sfx"] += [("tick", e["t0"] + k * (e["t1"] - e["t0"]) / 3) for k in range(3)]
         if fx.get("note"): plan["notes"].append(dict(t0=e["t0"], t1=e["t1"], text=fx["note"]))
